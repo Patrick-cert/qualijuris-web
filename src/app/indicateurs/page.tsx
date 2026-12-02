@@ -6,6 +6,7 @@ type Indicateur = {
   id: string;
   Title?: string;
   QJ_Filiale?: string;
+  QJ_Processus?: string;
   QJ_Valeur?: number | string;
   QJ_Unite?: string;
   QJ_Objectif?: number | string;
@@ -57,9 +58,22 @@ export default function IndicateursPage() {
   const [error, setError] = useState("");
   const [indicatorToEdit, setIndicatorToEdit] =
   useState<Indicateur | null>(null);
+  const [
+  indicatorFormOpen,
+  setIndicatorFormOpen,
+] = useState(false);
   const [filialeFilter, setFilialeFilter] = useState("");
 const [tendanceFilter, setTendanceFilter] = useState("");
-
+const [processusFilter, setProcessusFilter] =
+  useState("");
+  const [
+  processusDisponibles,
+  setProcessusDisponibles,
+] = useState<string[]>([]);
+const [
+  filialesDisponibles,
+  setFilialesDisponibles,
+] = useState<string[]>([]);
   useEffect(() => {
     async function loadIndicateurs() {
       try {
@@ -84,18 +98,61 @@ const [tendanceFilter, setTendanceFilter] = useState("");
 
     loadIndicateurs();
   }, []);
-
-  const filiales = useMemo(
-  () =>
-    Array.from(
-      new Set(
-        indicateurs
-          .map((indicateur) => indicateur.QJ_Filiale)
-          .filter(Boolean),
-      ),
-    ).sort(),
-  [indicateurs],
+  useEffect(() => {
+    async function loadProcessusDisponibles() {
+      try {
+       const response = await fetch(
+  "/api/indicateurs?options=processus",
 );
+
+        if (!response.ok) {
+          return;
+        }
+
+        const data = await response.json();
+
+        const titres = Array.from(
+  new Set(
+    (Array.isArray(data) ? data : [])
+      .map((item) =>
+        String(item ?? "").trim(),
+      )
+      .filter(Boolean),
+  ),
+).sort();
+        setProcessusDisponibles(titres);
+      } catch {
+        setProcessusDisponibles([]);
+      }
+    }
+
+    loadProcessusDisponibles();
+  }, []);
+  useEffect(() => {
+    async function loadFilialesDisponibles() {
+      try {
+        const response = await fetch(
+          "/api/indicateurs?options=filiales",
+        );
+
+        if (!response.ok) {
+          return;
+        }
+
+        const data = await response.json();
+
+        setFilialesDisponibles(
+          Array.isArray(data) ? data : [],
+        );
+      } catch {
+        setFilialesDisponibles([]);
+      }
+    }
+
+    loadFilialesDisponibles();
+  }, []);
+
+  const filiales = filialesDisponibles;
 
 const tendances = useMemo(
   () =>
@@ -108,6 +165,7 @@ const tendances = useMemo(
     ).sort(),
   [indicateurs],
 );
+const processusOptions = processusDisponibles;
 
 const visibleIndicateurs = useMemo(
   () =>
@@ -116,10 +174,60 @@ const visibleIndicateurs = useMemo(
         (!filialeFilter ||
           indicateur.QJ_Filiale === filialeFilter) &&
         (!tendanceFilter ||
-          indicateur.QJ_Tendance === tendanceFilter),
+          indicateur.QJ_Tendance === tendanceFilter) &&
+        (!processusFilter ||
+          indicateur.QJ_Processus === processusFilter),
     ),
-  [indicateurs, filialeFilter, tendanceFilter],
+  [
+    indicateurs,
+    filialeFilter,
+    tendanceFilter,
+    processusFilter,
+  ],
 );
+const indicateursConformes =
+    visibleIndicateurs.filter((indicateur) => {
+      const valeur = Number(
+        indicateur.QJ_Valeur ?? 0,
+      );
+      const objectif = Number(
+        indicateur.QJ_Objectif ?? 0,
+      );
+
+      return valeur >= objectif;
+    }).length;
+
+  const indicateursEnBaisse =
+    visibleIndicateurs.filter((indicateur) =>
+      String(
+        indicateur.QJ_Tendance ?? "",
+      )
+        .toLowerCase()
+        .includes("baisse"),
+    ).length;
+
+  const tauxMoyenObjectif =
+    visibleIndicateurs.length > 0
+      ? Math.round(
+          visibleIndicateurs.reduce(
+            (total, indicateur) => {
+              const valeur = Number(
+                indicateur.QJ_Valeur ?? 0,
+              );
+              const objectif = Number(
+                indicateur.QJ_Objectif ?? 0,
+              );
+
+              if (objectif <= 0) {
+                return total;
+              }
+
+              return total + (valeur / objectif) * 100;
+            },
+            0,
+          ) / visibleIndicateurs.length,
+        )
+      : 0;
   return (
     <main
       style={{
@@ -136,6 +244,153 @@ const visibleIndicateurs = useMemo(
       <p style={{ marginBottom: "24px", color: "#596579" }}>
         Indicateurs enregistrés dans la liste SharePoint QJ_Indicateurs.
       </p>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "flex-end",
+          marginBottom: "16px",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setIndicatorToEdit(null);
+            setIndicatorFormOpen(true);
+          }}
+          style={{
+            padding: "10px 16px",
+            border: "none",
+            borderRadius: "8px",
+            background: "#1d4ed8",
+            color: "#ffffff",
+            cursor: "pointer",
+            fontWeight: 600,
+          }}
+        >
+          + Créer un indicateur
+        </button>
+      </div>
+      {!loading &&
+        !error &&
+        indicateurs.length > 0 && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(4, minmax(180px, 1fr))",
+              gap: "16px",
+              marginBottom: "20px",
+            }}
+          >
+            <div
+              style={{
+                padding: "18px",
+                background: "#ffffff",
+                borderRadius: "12px",
+                boxShadow:
+                  "0 4px 16px rgba(15, 23, 42, 0.08)",
+              }}
+            >
+              <div style={{ color: "#596579" }}>
+                Indicateurs visibles
+              </div>
+              <strong
+                style={{
+                  display: "block",
+                  marginTop: "8px",
+                  fontSize: "28px",
+                  color: "#123b66",
+                }}
+              >
+                {visibleIndicateurs.length}
+              </strong>
+              <small style={{ color: "#596579" }}>
+                Selon les filtres actifs
+              </small>
+            </div>
+
+            <div
+              style={{
+                padding: "18px",
+                background: "#ffffff",
+                borderRadius: "12px",
+                boxShadow:
+                  "0 4px 16px rgba(15, 23, 42, 0.08)",
+              }}
+            >
+              <div style={{ color: "#596579" }}>
+                Conformes
+              </div>
+              <strong
+                style={{
+                  display: "block",
+                  marginTop: "8px",
+                  fontSize: "28px",
+                  color: "#188754",
+                }}
+              >
+                {indicateursConformes}
+              </strong>
+              <small style={{ color: "#596579" }}>
+                Valeur supérieure ou égale à l’objectif
+              </small>
+            </div>
+
+            <div
+              style={{
+                padding: "18px",
+                background: "#ffffff",
+                borderRadius: "12px",
+                boxShadow:
+                  "0 4px 16px rgba(15, 23, 42, 0.08)",
+              }}
+            >
+              <div style={{ color: "#596579" }}>
+                En baisse
+              </div>
+              <strong
+                style={{
+                  display: "block",
+                  marginTop: "8px",
+                  fontSize: "28px",
+                  color: "#c0392b",
+                }}
+              >
+                {indicateursEnBaisse}
+              </strong>
+              <small style={{ color: "#596579" }}>
+                Selon la tendance enregistrée
+              </small>
+            </div>
+
+            <div
+              style={{
+                padding: "18px",
+                background: "#ffffff",
+                borderRadius: "12px",
+                boxShadow:
+                  "0 4px 16px rgba(15, 23, 42, 0.08)",
+              }}
+            >
+              <div style={{ color: "#596579" }}>
+                Atteinte moyenne
+              </div>
+              <strong
+                style={{
+                  display: "block",
+                  marginTop: "8px",
+                  fontSize: "28px",
+                  color: "#1d4ed8",
+                }}
+              >
+                {tauxMoyenObjectif} %
+              </strong>
+              <small style={{ color: "#596579" }}>
+                Valeur moyenne par rapport aux objectifs
+              </small>
+            </div>
+          </div>
+        )}
 
 {!loading && !error && indicateurs.length > 0 && (
   <div
@@ -187,6 +442,26 @@ const visibleIndicateurs = useMemo(
         </option>
       ))}
     </select>
+    <select
+      value={processusFilter}
+      onChange={(event) =>
+        setProcessusFilter(event.target.value)
+      }
+      style={{
+        padding: "10px 12px",
+        border: "1px solid #d8e2eb",
+        borderRadius: "8px",
+        minWidth: "220px",
+      }}
+    >
+      <option value="">Tous les processus</option>
+
+      {processusOptions.map((processus) => (
+        <option key={processus} value={processus}>
+          {processus}
+        </option>
+      ))}
+    </select>
 
     <button
       type="button"
@@ -208,7 +483,10 @@ const visibleIndicateurs = useMemo(
     </button>
   </div>
 )}
-{!loading && !error && indicateurs.length > 0 && (
+{indicatorFormOpen &&
+  !loading &&
+  !error &&
+  indicateurs.length > 0 && (
   <form
     key={indicatorToEdit?.id ?? "new"}
     onSubmit={async (event) => {
@@ -281,6 +559,29 @@ const response = await fetch("/api/indicateurs", {
         {filiales.map((filiale) => (
           <option key={filiale} value={filiale}>
             {filiale}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label style={fieldStyle}>
+      <span>Processus</span>
+      <select
+        name="processus"
+        defaultValue={
+          indicatorToEdit?.QJ_Processus ?? ""
+        }
+        style={inputStyle}
+      >
+        <option value="">
+          Sélectionner...
+        </option>
+
+        {processusOptions.map((processus) => (
+          <option
+            key={processus}
+            value={processus}
+          >
+            {processus}
           </option>
         ))}
       </select>
@@ -381,9 +682,26 @@ const response = await fetch("/api/indicateurs", {
           fontWeight: 600,
         }}
       >
-        {indicatorToEdit
-  ? "Enregistrer les modifications"
-  : "Créer l’indicateur"}
+        Enregistrer
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setIndicatorFormOpen(false);
+          setIndicatorToEdit(null);
+        }}
+        style={{
+          padding: "11px 18px",
+          border: "none",
+          borderRadius: "8px",
+          background: "#e8edf5",
+          color: "#172033",
+          cursor: "pointer",
+          fontWeight: 600,
+        }}
+      >
+        Annuler
       </button>
     </div>
   </form>
@@ -420,6 +738,7 @@ const response = await fetch("/api/indicateurs", {
               <tr style={{ background: "#e8edf5" }}>
                 <th style={cellStyle}>Indicateur</th>
                 <th style={cellStyle}>Filiale</th>
+                <th style={cellStyle}>Processus</th>
                 <th style={cellStyle}>Valeur</th>
                 <th style={cellStyle}>Objectif</th>
                 <th style={cellStyle}>Date de mesure</th>
@@ -439,8 +758,12 @@ const response = await fetch("/api/indicateurs", {
                   </td>
 
                   <td style={cellStyle}>
-                    {indicateur.QJ_Filiale || ""}
-                  </td>
+  {indicateur.QJ_Filiale || ""}
+</td>
+
+<td style={cellStyle}>
+  {indicateur.QJ_Processus || ""}
+</td>
 
                   <td style={cellStyle}>
                     {formatValue(
@@ -529,7 +852,10 @@ const response = await fetch("/api/indicateurs", {
 </button>
   <button
   type="button"
-  onClick={() => setIndicatorToEdit(indicateur)}
+  onClick={() => {
+  setIndicatorToEdit(indicateur);
+  setIndicatorFormOpen(true);
+}}
   style={{
     padding: "8px 12px",
     border: "none",

@@ -46,10 +46,104 @@ async function getIndicateursListId(accessToken: string) {
   return listId;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const accessToken = await getAccessToken();
     const listId = await getIndicateursListId(accessToken);
+    const url = new URL(request.url);
+
+    if (
+      url.searchParams.get("options") ===
+      "filiales"
+    ) {
+      const columnsResponse = await fetch(
+        `${GRAPH_API}/sites/root/lists/${listId}/columns`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            Accept: "application/json",
+          },
+          cache: "no-store",
+        },
+      );
+
+      if (!columnsResponse.ok) {
+        return NextResponse.json(
+          {
+            error:
+              "Impossible de lire les choix de la colonne QJ_Filiale",
+            details: await columnsResponse.text(),
+          },
+          { status: columnsResponse.status },
+        );
+      }
+
+      const columnsData =
+        await columnsResponse.json();
+
+      const filialeColumn =
+        columnsData.value?.find(
+          (column: {
+            name?: string;
+            displayName?: string;
+            choice?: {
+              choices?: string[];
+            };
+          }) =>
+            column.name === "QJ_Filiale" ||
+            column.displayName === "QJ_Filiale",
+        );
+
+      return NextResponse.json(
+        filialeColumn?.choice?.choices ?? [],
+      );
+    }
+    if (
+      url.searchParams.get("options") ===
+      "processus"
+    ) {
+      const columnsResponse = await fetch(
+        `${GRAPH_API}/sites/root/lists/${listId}/columns`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            Accept: "application/json",
+          },
+          cache: "no-store",
+        },
+      );
+
+      if (!columnsResponse.ok) {
+        return NextResponse.json(
+          {
+            error:
+              "Impossible de lire les choix de la colonne QJ_Processus",
+            details: await columnsResponse.text(),
+          },
+          { status: columnsResponse.status },
+        );
+      }
+
+      const columnsData =
+        await columnsResponse.json();
+
+      const processusColumn =
+        columnsData.value?.find(
+          (column: {
+            name?: string;
+            displayName?: string;
+            choice?: {
+              choices?: string[];
+            };
+          }) =>
+            column.name === "QJ_Processus" ||
+            column.displayName === "QJ_Processus",
+        );
+
+      return NextResponse.json(
+        processusColumn?.choice?.choices ?? [],
+      );
+    }
 
     const response = await fetch(
       `${GRAPH_API}/sites/root/lists/${listId}/items?$expand=fields&$top=200`,
@@ -155,6 +249,9 @@ export async function POST(request: Request) {
       QJ_DateMesure: dateMesure,
       QJ_Tendance: tendance,
       QJ_Commentaire: commentaire,
+      QJ_Processus: String(
+        body.processus ?? "",
+      ).trim(),
     };
 
     const response = await fetch(
@@ -267,6 +364,9 @@ export async function PATCH(request: Request) {
       QJ_DateMesure: dateMesure,
       QJ_Tendance: tendance,
       QJ_Commentaire: commentaire,
+      QJ_Processus: String(
+        body.processus ?? "",
+      ).trim(),
     };
 
     const response = await fetch(

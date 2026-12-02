@@ -417,7 +417,19 @@ const handleDelete = async (row: Action) => {
     <main style={styles.app}>
       <aside style={styles.sidebar}>
         <div style={styles.brand}><div style={styles.logo}>QJ</div><div><strong>QUALIJURIS</strong><small style={styles.sidebarMuted}>SMQE ÉDITABLE</small></div></div>
-        {menu.map((section) => <div key={section.group} style={styles.menuGroup}><div style={styles.menuTitle}>{section.group}</div>{section.items.map((item) => <button key={item} onClick={() => setView(item as View)} style={view === item ? styles.menuActive : styles.menuItem}><span style={styles.menuBullet}>{view === item ? '●' : '○'}</span>{item}</button>)}</div>)}
+        {menu.map((section) => <div key={section.group} style={styles.menuGroup}><div style={styles.menuTitle}>{section.group}</div>{section.items.map((item) => <button key={item} onClick={() => {
+  if (item === "Indicateurs") {
+  window.location.href = "/indicateurs";
+  return;
+}
+
+if (item === "Revue de Direction") {
+  window.location.href = "/revue-direction";
+  return;
+}
+
+setView(item as View);
+}} style={view === item ? styles.menuActive : styles.menuItem}><span style={styles.menuBullet}>{view === item ? '●' : '○'}</span>{item}</button>)}</div>)}
         <div style={styles.menuGroup}><div style={styles.menuTitle}>FILIALES</div>{subsidiaires.map((item) => <button key={item} onClick={() => setScope(item)} style={styles.menuItem}><span style={styles.pinkBullet}>●</span>{item}</button>)}</div>
       
             </aside>
@@ -947,6 +959,13 @@ function Module({
   const [etudes, setEtudes] = useState<Record<string, unknown>[]>([]);
   const [etudesLoading, setEtudesLoading] = useState(false);
   const [etudesError, setEtudesError] = useState("");
+  const [processus, setProcessus] = useState<
+    Record<string, unknown>[]
+  >([]);
+  const [processusLoading, setProcessusLoading] =
+    useState(false);
+  const [processusError, setProcessusError] =
+    useState("");
   const [equipe, setEquipe] = useState<
     Record<string, unknown>[]
   >([]);
@@ -990,6 +1009,47 @@ function Module({
     useState<Record<string, unknown> | null>(null);
   const [etudeSaving, setEtudeSaving] = useState(false);
   const etudeSubmittingRef = useRef(false);
+  const [processusFormOpen, setProcessusFormOpen] =
+    useState(false);
+
+  const [
+    processusSelectionne,
+    setProcessusSelectionne,
+  ] = useState<Record<string, unknown> | null>(
+    null,
+  );
+  const [
+    processusEnEdition,
+    setProcessusEnEdition,
+  ] = useState<Record<string, unknown> | null>(
+    null,
+  );
+
+  const [processusSaving, setProcessusSaving] =
+    useState(false);
+
+  const [processusTitre, setProcessusTitre] =
+    useState("");
+  const [processusCategorie, setProcessusCategorie] =
+    useState("Réalisation");
+  const [processusFinalite, setProcessusFinalite] =
+    useState("");
+  const [processusDonneesEntree, setProcessusDonneesEntree] =
+    useState("");
+  const [processusDonneesSortie, setProcessusDonneesSortie] =
+    useState("");
+  const [processusActivites, setProcessusActivites] =
+    useState("");
+  const [processusRisques, setProcessusRisques] =
+    useState("");
+  const [processusIndicateurs, setProcessusIndicateurs] =
+    useState("");
+  const [processusPilote, setProcessusPilote] =
+    useState("");
+  const [processusIcone, setProcessusIcone] =
+    useState("⚙️");
+  const [processusOrdre, setProcessusOrdre] =
+    useState("1");
 
   const [titreEtude, setTitreEtude] = useState("");
   const [typeBlocEtude, setTypeBlocEtude] =
@@ -1042,6 +1102,55 @@ function Module({
     };
 
     void loadEtudes();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [title]);
+  useEffect(() => {
+    if (title !== "Processus") {
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadProcessus = async () => {
+      setProcessusLoading(true);
+      setProcessusError("");
+
+      try {
+        const response = await fetch("/api/processus", {
+          cache: "no-store",
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error ?? "Impossible de charger les processus",
+          );
+        }
+
+        if (!cancelled) {
+          setProcessus(Array.isArray(data) ? data : []);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setProcessus([]);
+          setProcessusError(
+            error instanceof Error
+              ? error.message
+              : "Erreur lors du chargement des processus",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setProcessusLoading(false);
+        }
+      }
+    };
+
+    void loadProcessus();
 
     return () => {
       cancelled = true;
@@ -2174,6 +2283,156 @@ const handleEditEtude = (etude: Record<string, unknown>) => {
     setFormationSaving(false);
   }
 };
+const handleEditProcessus = (
+  processusItem: Record<string, unknown>,
+) => {
+  setProcessusEnEdition(processusItem);
+  setProcessusTitre(
+    textValue(processusItem.Title),
+  );
+  setProcessusCategorie(
+    textValue(processusItem.QJ_Categorie) ||
+      "Réalisation",
+  );
+  setProcessusFinalite(
+    textValue(processusItem.QJ_Finalite),
+  );
+  setProcessusDonneesEntree(
+    textValue(processusItem.QJ_DonneesEntree),
+  );
+  setProcessusDonneesSortie(
+    textValue(processusItem.QJ_DonneesSortie),
+  );
+  setProcessusActivites(
+    textValue(processusItem.QJ_Activites),
+  );
+  setProcessusRisques(
+    textValue(processusItem.QJ_Risques),
+  );
+  setProcessusIndicateurs(
+    textValue(processusItem.QJ_Indicateurs),
+  );
+  setProcessusPilote(
+    textValue(processusItem.QJ_Pilote),
+  );
+  setProcessusIcone(
+    textValue(processusItem.QJ_Icone) || "⚙️",
+  );
+  setProcessusOrdre(
+    String(processusItem.QJ_Ordre ?? ""),
+  );
+  setProcessusSelectionne(null);
+  setProcessusFormOpen(true);
+};
+const handleDeleteProcessus = async (
+  processusItem: Record<string, unknown>,
+) => {
+  const id = String(processusItem.id ?? "").trim();
+
+  if (!id) {
+    window.alert(
+      "Identifiant du processus manquant.",
+    );
+    return;
+  }
+
+  const confirme = window.confirm(
+    `Supprimer le processus « ${textValue(
+      processusItem.Title,
+    )} » ?`,
+  );
+
+  if (!confirme) {
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `/api/processus?id=${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error ??
+          "Impossible de supprimer le processus",
+      );
+    }
+
+    window.location.reload();
+  } catch (error) {
+    window.alert(
+      error instanceof Error
+        ? error.message
+        : "Erreur lors de la suppression du processus",
+    );
+  }
+};
+const handleCreateProcessus = async () => {
+  if (
+    !processusTitre.trim() ||
+    !processusCategorie.trim() ||
+    !processusFinalite.trim() ||
+    !processusOrdre.trim()
+  ) {
+    window.alert(
+      "Veuillez renseigner le titre, la catégorie, la finalité et l'ordre.",
+    );
+    return;
+  }
+
+  setProcessusSaving(true);
+
+  try {
+    const response = await fetch("/api/processus", {
+      method: processusEnEdition
+        ? "PATCH"
+        : "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: processusEnEdition?.id,
+        title: processusTitre.trim(),
+        categorie: processusCategorie.trim(),
+        finalite: processusFinalite.trim(),
+        donneesEntree: processusDonneesEntree.trim(),
+        donneesSortie: processusDonneesSortie.trim(),
+        activites: processusActivites.trim(),
+        risques: processusRisques.trim(),
+        indicateurs: processusIndicateurs.trim(),
+        pilote: processusPilote.trim(),
+        icone: processusIcone.trim(),
+        ordre: Number(processusOrdre),
+        actif: true,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error ??
+          "Impossible d'enregistrer le processus",
+      );
+    }
+    setProcessusEnEdition(null);
+    setProcessusFormOpen(false);
+    window.location.reload();
+  } catch (error) {
+    window.alert(
+      error instanceof Error
+        ? error.message
+        : "Erreur lors de l'enregistrement du processus",
+    );
+  } finally {
+    setProcessusSaving(false);
+  }
+};
 const formationsATraiter = formationsVisibles.filter((item) => {
   const statut = String(item.QJ_StatutFormation ?? "");
 
@@ -2226,11 +2485,311 @@ if (title === "Étude") {
   setContenuBlocEtude("");
   setEtudeFormOpen(true);
 }
-  }}
+
+if (title === "Processus") {
+  setProcessusTitre("");
+  setProcessusCategorie("Réalisation");
+  setProcessusFinalite("");
+  setProcessusDonneesEntree("");
+  setProcessusDonneesSortie("");
+  setProcessusActivites("");
+  setProcessusRisques("");
+  setProcessusIndicateurs("");
+  setProcessusPilote("");
+  setProcessusIcone("⚙️");
+  setProcessusOrdre(
+    String(processus.length + 1),
+  );
+  setProcessusFormOpen(true);
+}
+ }}
 >
   + Ajouter
 </button>
 </div>
+{title === "Processus" && processusFormOpen ? (
+  <div
+    style={{
+      ...styles.card,
+      padding: 20,
+      marginBottom: 16,
+      textAlign: "left",
+    }}
+  >
+    <h3 style={styles.h3}>
+      Nouveau processus
+    </h3>
+
+    <label style={styles.muted}>
+      Titre
+      <input
+        value={processusTitre}
+        onChange={(event) =>
+          setProcessusTitre(event.target.value)
+        }
+        placeholder="Ex. ACTER"
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+        }}
+      />
+    </label>
+
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns:
+          "repeat(auto-fit, minmax(220px, 1fr))",
+        gap: 12,
+        marginTop: 16,
+      }}
+    >
+      <label style={styles.muted}>
+        Catégorie
+        <select
+          value={processusCategorie}
+          onChange={(event) =>
+            setProcessusCategorie(event.target.value)
+          }
+          style={{
+            ...styles.search,
+            width: "100%",
+            marginTop: 6,
+          }}
+        >
+          <option value="Pilotage">Pilotage</option>
+          <option value="Client">Client</option>
+          <option value="Réalisation">Réalisation</option>
+          <option value="Support">Support</option>
+        </select>
+      </label>
+
+      <label style={styles.muted}>
+        Icône
+        <input
+          value={processusIcone}
+          onChange={(event) =>
+            setProcessusIcone(event.target.value)
+          }
+          placeholder="⚙️"
+          style={{
+            ...styles.search,
+            width: "100%",
+            marginTop: 6,
+          }}
+        />
+      </label>
+
+      <label style={styles.muted}>
+        Ordre
+        <input
+          type="number"
+          min="1"
+          value={processusOrdre}
+          onChange={(event) =>
+            setProcessusOrdre(event.target.value)
+          }
+          style={{
+            ...styles.search,
+            width: "100%",
+            marginTop: 6,
+          }}
+        />
+      </label>
+    </div>
+
+    <label
+      style={{
+        ...styles.muted,
+        display: "block",
+        marginTop: 16,
+      }}
+    >
+      Finalité
+      <textarea
+        value={processusFinalite}
+        onChange={(event) =>
+          setProcessusFinalite(event.target.value)
+        }
+        rows={3}
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+          resize: "vertical",
+        }}
+      />
+    </label>
+
+    <label
+      style={{
+        ...styles.muted,
+        display: "block",
+        marginTop: 16,
+      }}
+    >
+      Données d’entrée
+      <textarea
+        value={processusDonneesEntree}
+        onChange={(event) =>
+          setProcessusDonneesEntree(event.target.value)
+        }
+        rows={2}
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+          resize: "vertical",
+        }}
+      />
+    </label>
+
+    <label
+      style={{
+        ...styles.muted,
+        display: "block",
+        marginTop: 16,
+      }}
+    >
+      Données de sortie
+      <textarea
+        value={processusDonneesSortie}
+        onChange={(event) =>
+          setProcessusDonneesSortie(event.target.value)
+        }
+        rows={2}
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+          resize: "vertical",
+        }}
+      />
+    </label>
+
+    <label
+      style={{
+        ...styles.muted,
+        display: "block",
+        marginTop: 16,
+      }}
+    >
+      Activités
+      <textarea
+        value={processusActivites}
+        onChange={(event) =>
+          setProcessusActivites(event.target.value)
+        }
+        rows={3}
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+          resize: "vertical",
+        }}
+      />
+    </label>
+
+    <label
+      style={{
+        ...styles.muted,
+        display: "block",
+        marginTop: 16,
+      }}
+    >
+      Risques
+      <textarea
+        value={processusRisques}
+        onChange={(event) =>
+          setProcessusRisques(event.target.value)
+        }
+        rows={2}
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+          resize: "vertical",
+        }}
+      />
+    </label>
+
+    <label
+      style={{
+        ...styles.muted,
+        display: "block",
+        marginTop: 16,
+      }}
+    >
+      Indicateurs
+      <textarea
+        value={processusIndicateurs}
+        onChange={(event) =>
+          setProcessusIndicateurs(event.target.value)
+        }
+        rows={2}
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+          resize: "vertical",
+        }}
+      />
+    </label>
+
+    <label
+      style={{
+        ...styles.muted,
+        display: "block",
+        marginTop: 16,
+      }}
+    >
+      Pilote
+      <input
+        value={processusPilote}
+        onChange={(event) =>
+          setProcessusPilote(event.target.value)
+        }
+        placeholder="Ex. Responsable QSE"
+        style={{
+          ...styles.search,
+          width: "100%",
+          marginTop: 6,
+        }}
+      />
+    </label>
+
+    <div
+      style={{
+        display: "flex",
+        gap: 12,
+        marginTop: 20,
+      }}
+    >
+      <button
+        type="button"
+        style={{
+          ...styles.primary,
+          opacity: processusSaving ? 0.6 : 1,
+        }}
+        onClick={() => void handleCreateProcessus()}
+        disabled={processusSaving}
+      >
+        {processusSaving
+          ? "Enregistrement..."
+          : "Enregistrer"}
+      </button>
+
+      <button
+        type="button"
+        style={styles.link}
+        onClick={() => setProcessusFormOpen(false)}
+      >
+      Annuler
+      </button>
+    </div>
+  </div>
+) : null}
 
 {title === "Registre Réglementaire" && reglementaireFormOpen ? (
   <div style={styles.panel}>
@@ -2976,7 +3535,7 @@ if (title === "Étude") {
   </div>
 ) : null}
 
-{title !== "Étude" && (
+{title !== "Étude" && title !== "Processus" && (
   <div style={styles.cards}>
     <Card
   label="Éléments visibles"
@@ -3036,6 +3595,8 @@ note="Dernière mise à jour" color="#188754" />
   ? "Suivi des fournisseurs"
   : title === "Environnement"
     ? "Suivi environnemental"
+    : title === "Processus"
+      ? "Cartographie des processus"
     : title === "Étude"
       ? ""
     : "Équipes et compétences"}
@@ -3047,6 +3608,8 @@ note="Dernière mise à jour" color="#188754" />
       ? "Suivi et évaluation des fournisseurs référencés."
       : title === "Environnement"
         ? "Suivi des mesures et consommations environnementales."
+        : title === "Processus"
+          ? "Visualisation des processus, de leurs finalités, activités, risques et indicateurs."
         : title === "Étude"
           ? ""
           : title === "Formation & RH"
@@ -4586,6 +5149,178 @@ color: "#263238",
         })}
     </div>
   )
+) : title === "Processus" ? (
+  <div
+    style={{
+      display: "grid",
+      gridTemplateColumns:
+        "repeat(auto-fit, minmax(320px, 1fr))",
+      gap: 16,
+      textAlign: "left",
+    }}
+  >
+    {processusLoading ? (
+      <p style={styles.muted}>
+        Chargement des processus...
+      </p>
+    ) : null}
+
+    {processusError ? (
+      <p
+        style={{
+          ...styles.muted,
+          color: "#b42318",
+        }}
+      >
+        {processusError}
+      </p>
+    ) : null}
+
+    {!processusLoading &&
+    !processusError &&
+    processus.length === 0 ? (
+      <p style={styles.muted}>
+        Aucun processus trouvé.
+      </p>
+    ) : null}
+
+    {processus.map((processusItem) => (
+      <article
+  key={String(
+    processusItem.id ??
+      processusItem.Title,
+  )}
+  onClick={() =>
+    setProcessusSelectionne(processusItem)
+  }
+  style={{
+    ...styles.card,
+    padding: 20,
+    cursor: "pointer",
+  }}
+>
+        <h3 style={styles.h3}>
+          {textValue(processusItem.QJ_Icone) ||
+            "⚙️"}{" "}
+          {textValue(processusItem.Title)}
+        </h3>
+
+        <p style={styles.muted}>
+          Catégorie :{" "}
+          {textValue(processusItem.QJ_Categorie)}
+        </p>
+
+        <p
+          style={{
+            ...styles.muted,
+            whiteSpace: "pre-wrap",
+          }}
+        >
+          {textValue(processusItem.QJ_Finalite)}
+        </p>
+        {processusSelectionne &&
+        String(processusSelectionne.id) ===
+          String(processusItem.id) ? (
+          <div
+            style={{
+              display: "grid",
+              gap: 10,
+              marginTop: 16,
+              paddingTop: 16,
+              borderTop: "1px solid #d8e1ea",
+              textAlign: "left",
+            }}
+          >
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              <strong>Données d’entrée</strong>
+              <br />
+              {textValue(
+                processusItem.QJ_DonneesEntree,
+              )}
+            </p>
+
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              <strong>Données de sortie</strong>
+              <br />
+              {textValue(
+                processusItem.QJ_DonneesSortie,
+              )}
+            </p>
+
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              <strong>Activités</strong>
+              <br />
+              {textValue(
+                processusItem.QJ_Activites,
+              )}
+            </p>
+
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              <strong>Risques</strong>
+              <br />
+              {textValue(
+                processusItem.QJ_Risques,
+              )}
+            </p>
+
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              <strong>Indicateurs</strong>
+              <br />
+              {textValue(
+                processusItem.QJ_Indicateurs,
+              )}
+            </p>
+
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              <strong>Pilote :</strong>{" "}
+              {textValue(processusItem.QJ_Pilote)}
+            </p>
+
+            <button
+              type="button"
+              style={styles.link}
+              onClick={(event) => {
+                event.stopPropagation();
+                setProcessusSelectionne(null);
+              }}
+            >
+              Fermer la fiche
+            </button>
+
+            <button
+              type="button"
+              style={styles.link}
+              onClick={(event) => {
+                event.stopPropagation();
+                handleEditProcessus(
+                  processusItem,
+                );
+              }}
+            >
+              Modifier
+            </button>
+            <button
+              type="button"
+              style={{
+                ...styles.link,
+                color: "#b42318",
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                void handleDeleteProcessus(
+                  processusItem,
+                );
+              }}
+            >
+              Supprimer le processus
+            </button>
+          </div>
+        ) : null}
+      </article>
+    ))}
+    
+  </div>
+  
 ) : title === "Étude" ? null : (
   `Les données de « ${title} » seront chargées depuis SharePoint.`
 )}
