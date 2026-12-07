@@ -428,6 +428,12 @@ if (item === "Revue de Direction") {
   return;
 }
 
+if (item === "Documentation") {
+  window.location.href = "/documents";
+  return;
+}
+
+setView(item as View);
 setView(item as View);
 }} style={view === item ? styles.menuActive : styles.menuItem}><span style={styles.menuBullet}>{view === item ? '●' : '○'}</span>{item}</button>)}</div>)}
         <div style={styles.menuGroup}><div style={styles.menuTitle}>FILIALES</div>{subsidiaires.map((item) => <button key={item} onClick={() => setScope(item)} style={styles.menuItem}><span style={styles.pinkBullet}>●</span>{item}</button>)}</div>

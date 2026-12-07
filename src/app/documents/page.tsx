@@ -364,6 +364,7 @@ useEffect(() => {
   <input
     type="file"
     name="file"
+    multiple
     required
     style={{
       flex: 1,

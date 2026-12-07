@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 
@@ -104,9 +104,14 @@ export async function POST(request: Request) {
     const libraryId = await getDocumentsLibraryId(accessToken);
     const formData = await request.formData();
 
-    const file = formData.get("file");
+    const files = formData
+      .getAll("file")
+      .filter(
+        (value): value is File =>
+          value instanceof File && value.size > 0,
+      );
 
-    if (!(file instanceof File) || file.size === 0) {
+    if (files.length === 0) {
       return NextResponse.json(
         { error: "Aucun fichier reçu" },
         { status: 400 },
@@ -121,7 +126,15 @@ export async function POST(request: Request) {
         : fallback;
     };
 
-    const fileName = file.name.replace(/[\\/:*?"<>|]/g, "-");
+    const rawDate = formValue(
+      "dateDocument",
+      new Date().toISOString(),
+    );
+
+    const documentDate =
+      rawDate.length === 10
+        ? `${rawDate}T00:00:00Z`
+        : rawDate;
 
     const driveResponse = await fetch(
       `${GRAPH_API}/sites/root/lists/${libraryId}/drive`,
@@ -140,96 +153,133 @@ export async function POST(request: Request) {
 
     const drive = await driveResponse.json();
 
-    const uploadResponse = await fetch(
-      `${GRAPH_API}/drives/${drive.id}/root:/${encodeURIComponent(fileName)}:/content?@microsoft.graph.conflictBehavior=rename`,
-      {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": file.type || "application/octet-stream",
-        },
-        body: await file.arrayBuffer(),
-      },
-    );
+    const results: Array<{
+      name: string;
+      success: boolean;
+      file?: unknown;
+      error?: string;
+    }> = [];
 
-    if (!uploadResponse.ok) {
-      return NextResponse.json(
-        {
-          error: "Impossible de téléverser le fichier",
-          details: await uploadResponse.text(),
-        },
-        { status: uploadResponse.status },
-      );
+    for (const file of files) {
+      const fileName = file.name.replace(/[\\/:*?"<>|]/g, "-");
+
+      try {
+        const uploadResponse = await fetch(
+          `${GRAPH_API}/drives/${drive.id}/root:/${encodeURIComponent(
+            fileName,
+          )}:/content?@microsoft.graph.conflictBehavior=rename`,
+          {
+            method: "PUT",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type":
+                file.type || "application/octet-stream",
+            },
+            body: await file.arrayBuffer(),
+          },
+        );
+
+        if (!uploadResponse.ok) {
+          throw new Error(await uploadResponse.text());
+        }
+
+        const uploadedFile = await uploadResponse.json();
+
+        const listItemResponse = await fetch(
+          `${GRAPH_API}/drives/${drive.id}/items/${uploadedFile.id}/listItem`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              Accept: "application/json",
+            },
+            cache: "no-store",
+          },
+        );
+
+        if (!listItemResponse.ok) {
+          throw new Error(await listItemResponse.text());
+        }
+
+        const listItem = await listItemResponse.json();
+
+        const metadata = {
+          Title: fileName,
+          QJ_Rubrique: formValue(
+            "rubrique",
+            "Documentation",
+          ),
+          QJ_Filiale: formValue(
+            "filiale",
+            "Groupe QUALIJURIS",
+          ),
+          QJ_TypeDocument: formValue(
+            "typeDocument",
+            "Autre",
+          ),
+          QJ_ResponsableLookupId: 29,
+          QJ_DateDocument: documentDate,
+          QJ_Statut: formValue(
+            "statut",
+            "Brouillon",
+          ),
+        };
+
+        const metadataResponse = await fetch(
+          `${GRAPH_API}/sites/root/lists/${libraryId}/items/${listItem.id}/fields`,
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              Accept: "application/json",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(metadata),
+          },
+        );
+
+        if (!metadataResponse.ok) {
+          throw new Error(
+            `Fichier téléversé, mais métadonnées non enregistrées : ${await metadataResponse.text()}`,
+          );
+        }
+
+        results.push({
+          name: fileName,
+          success: true,
+          file: uploadedFile,
+        });
+      } catch (error) {
+        results.push({
+          name: fileName,
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Erreur inconnue",
+        });
+      }
     }
 
-    const uploadedFile = await uploadResponse.json();
-
-    const listItemResponse = await fetch(
-      `${GRAPH_API}/drives/${drive.id}/items/${uploadedFile.id}/listItem`,
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          Accept: "application/json",
-        },
-        cache: "no-store",
-      },
+    const uploaded = results.filter(
+      (result) => result.success,
     );
 
-    if (!listItemResponse.ok) {
-      throw new Error(await listItemResponse.text());
-    }
-
-    const listItem = await listItemResponse.json();
-
-    const metadata = {
-      Title: fileName,
-      QJ_Rubrique: formValue("rubrique", "Documentation"),
-      QJ_Filiale: formValue("filiale", "Groupe QUALIJURIS"),
-      QJ_TypeDocument: formValue("typeDocument", "Autre"),
-      QJ_ResponsableLookupId: 29,
-      QJ_DateDocument: (() => {
-  const rawDate = formValue(
-    "dateDocument",
-    new Date().toISOString(),
-  );
-
-  return rawDate.length === 10
-    ? `${rawDate}T00:00:00Z`
-    : rawDate;
-})(),
-      QJ_Statut: formValue("statut", "Brouillon"),
-    };
-
-    const metadataResponse = await fetch(
-      `${GRAPH_API}/sites/root/lists/${libraryId}/items/${listItem.id}/fields`,
-      {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(metadata),
-      },
+    const failed = results.filter(
+      (result) => !result.success,
     );
-
-    if (!metadataResponse.ok) {
-      return NextResponse.json(
-        {
-          error: "Fichier téléversé, mais métadonnées non enregistrées",
-          details: await metadataResponse.text(),
-        },
-        { status: metadataResponse.status },
-      );
-    }
 
     return NextResponse.json(
       {
-        message: "Document téléversé avec succès",
-        file: uploadedFile,
-        metadata,
+        message:
+          failed.length === 0
+            ? `${uploaded.length} document(s) téléversé(s) avec succès`
+            : "Téléversement terminé avec certaines erreurs",
+        uploaded,
+        failed,
       },
-      { status: 201 },
+      {
+        status: failed.length > 0 ? 207 : 201,
+      },
     );
   } catch (error) {
     return NextResponse.json(
@@ -237,7 +287,7 @@ export async function POST(request: Request) {
         error:
           error instanceof Error
             ? error.message
-            : "Erreur lors de l’envoi du document",
+            : "Erreur lors de l’envoi des documents",
       },
       { status: 500 },
     );
