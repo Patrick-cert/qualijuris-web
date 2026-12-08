@@ -79,12 +79,15 @@ export async function GET() {
     id: string;
     fields?: Record<string, unknown>;
     driveItem?: {
-      webUrl?: string;
-    };
+  webUrl?: string;
+  lastModifiedDateTime?: string;
+};
   }) => ({
     id: item.id,
     webUrl: item.driveItem?.webUrl ?? "",
-    ...(item.fields ?? {}),
+lastModifiedDateTime:
+  item.driveItem?.lastModifiedDateTime ?? "",
+...(item.fields ?? {}),
   }),
 );
 
@@ -288,6 +291,143 @@ export async function POST(request: Request) {
           error instanceof Error
             ? error.message
             : "Erreur lors de l’envoi des documents",
+      },
+      { status: 500 },
+    );
+  }
+}
+export async function PATCH(request: Request) {
+  try {
+    const accessToken = await getAccessToken();
+    const libraryId = await getDocumentsLibraryId(accessToken);
+    const body = await request.json();
+
+    const id =
+      typeof body.id === "string"
+        ? body.id.trim()
+        : "";
+
+    if (!id) {
+      return NextResponse.json(
+        { error: "Identifiant du document manquant" },
+        { status: 400 },
+      );
+    }
+
+    const rawDate =
+      typeof body.dateDocument === "string" &&
+      body.dateDocument.trim()
+        ? body.dateDocument.trim()
+        : new Date().toISOString();
+
+    const documentDate =
+      rawDate.length === 10
+        ? `${rawDate}T00:00:00Z`
+        : rawDate;
+
+    const metadata = {
+      QJ_Rubrique:
+        typeof body.rubrique === "string"
+          ? body.rubrique.trim()
+          : "Documentation",
+      QJ_Filiale:
+        typeof body.filiale === "string"
+          ? body.filiale.trim()
+          : "Groupe QUALIJURIS",
+      QJ_TypeDocument:
+        typeof body.typeDocument === "string"
+          ? body.typeDocument.trim()
+          : "Autre",
+      QJ_DateDocument: documentDate,
+      QJ_Statut:
+        typeof body.statut === "string"
+          ? body.statut.trim()
+          : "Brouillon",
+    };
+
+    const response = await fetch(
+      `${GRAPH_API}/sites/root/lists/${libraryId}/items/${encodeURIComponent(id)}/fields`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(metadata),
+      },
+    );
+
+    if (!response.ok) {
+      return NextResponse.json(
+        {
+          error: "Impossible d’enregistrer les modifications",
+          details: await response.text(),
+        },
+        { status: response.status },
+      );
+    }
+
+    return NextResponse.json({
+      message: "Modifications enregistrées avec succès",
+      metadata,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Erreur lors de la modification du document",
+      },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const accessToken = await getAccessToken();
+    const libraryId = await getDocumentsLibraryId(accessToken);
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json(
+        { error: "Identifiant du document manquant" },
+        { status: 400 },
+      );
+    }
+
+    const response = await fetch(
+      `${GRAPH_API}/sites/root/lists/${libraryId}/items/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+        },
+      },
+    );
+
+    if (!response.ok) {
+      return NextResponse.json(
+        {
+          error: "Impossible de supprimer le document",
+          details: await response.text(),
+        },
+        { status: response.status },
+      );
+    }
+
+    return new NextResponse(null, { status: 204 });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Erreur lors de la suppression du document",
       },
       { status: 500 },
     );

@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import type { FormEvent } from "react";
 import type { CSSProperties } from "react";
 
 type DocumentItem = {
   id: string;
   webUrl?: string;
+  lastModifiedDateTime?: string;
   FileLeafRef?: string;
   QJ_Rubrique?: string;
   QJ_Filiale?: string;
@@ -44,6 +50,17 @@ const cellStyle: CSSProperties = {
   textAlign: "left",
   verticalAlign: "top",
 };
+function formatDateTime(value?: string) {
+  if (!value) {
+    return "";
+  }
+  
+
+  return new Date(value).toLocaleString("fr-FR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
 
 export default function DocumentsPage() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -59,6 +76,11 @@ export default function DocumentsPage() {
 const [filialeFilter, setFilialeFilter] = useState("");
 const [statutFilter, setStatutFilter] = useState("");
 const [searchTerm, setSearchTerm] = useState("");
+const [editingDocument, setEditingDocument] =
+  useState<DocumentItem | null>(null);
+
+const [savingDocument, setSavingDocument] =
+  useState(false);
 
 const rubriques = useMemo(
   () =>
@@ -181,6 +203,44 @@ useEffect(() => {
 
     return new Date(value).toLocaleDateString("fr-FR");
   }
+
+
+async function handleDelete(document: DocumentItem) {
+  const confirmed = window.confirm(
+    `Voulez-vous vraiment supprimer le document « ${
+      document.FileLeafRef || "sans nom"
+    } » ?`,
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  const response = await fetch(
+    `/api/documents?id=${encodeURIComponent(document.id)}`,
+    {
+      method: "DELETE",
+    },
+  );
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+
+    window.alert(
+      data?.error || "Impossible de supprimer le document",
+    );
+
+    return;
+  }
+
+  setDocuments((currentDocuments) =>
+    currentDocuments.filter(
+      (item) => item.id !== document.id,
+    ),
+  );
+
+  window.alert("Document supprimé avec succès.");
+}  
 
   return (
     <main
@@ -529,6 +589,8 @@ useEffect(() => {
                 <th style={cellStyle}>Date</th>
                 <th style={cellStyle}>Statut</th>
                 <th style={cellStyle}>Taille</th>
+                <th style={cellStyle}>Dernière modification</th>
+                <th style={cellStyle}>Actions</th>
               </tr>
             </thead>
 
@@ -571,6 +633,55 @@ useEffect(() => {
                   <td style={cellStyle}>
                     {formatFileSize(document.FileSizeDisplay)}
                   </td>
+                  <td style={cellStyle}>
+  {formatDateTime(document.lastModifiedDateTime)}
+</td>
+<td style={cellStyle}>
+  <div
+    style={{
+      display: "flex",
+      gap: "8px",
+      flexWrap: "wrap",
+    }}
+  >
+    {document.webUrl && (
+      <a
+        href={document.webUrl}
+        target="_blank"
+        rel="noreferrer"
+        style={{
+          padding: "8px 10px",
+          borderRadius: "6px",
+          background: "#1d4ed8",
+          color: "#ffffff",
+          textDecoration: "none",
+          fontWeight: 600,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Ouvrir / modifier
+      </a>
+    )}
+    
+
+    <button
+      type="button"
+      onClick={() => void handleDelete(document)}
+      style={{
+        padding: "8px 10px",
+        border: "none",
+        borderRadius: "6px",
+        background: "#c0392b",
+        color: "#ffffff",
+        cursor: "pointer",
+        fontWeight: 600,
+        whiteSpace: "nowrap",
+      }}
+    >
+      Supprimer
+    </button>
+  </div>
+</td>
                 </tr>
               ))}
             </tbody>
