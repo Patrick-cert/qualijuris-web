@@ -3,7 +3,7 @@ import type { CSSProperties, FormEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
-type View = 'Accueil' | 'Étude' | 'Équipe' | 'Politique QSE' | 'Processus' | 'Indicateurs' | 'Alertes' | 'Revue de Direction' | 'Documentation' | 'Audits & NC' | "Plan d'actions QSE" | 'Registre Réglementaire' | 'Risques Stratégiques' | 'Fournisseurs' | 'Environnement' | 'Formation & RH';
+type View = 'Accueil' | 'Étude' | 'Équipe' | 'Politique QSE' | 'Processus' | 'Indicateurs' | 'Alertes' | 'Revue de Direction' | 'Documentation' | 'Audits & NC' | "Plan d'actions QSE" | 'Registre Réglementaire' | 'Risques Stratégiques' | 'Fournisseurs' | 'Environnement' | 'Formation & RH' | 'Documents de travail';
 
 type Action = {
   id: string;
@@ -63,7 +63,7 @@ const demoActions: Action[] = [
 const menu = [
   { group: 'ACCUEIL', items: ['Accueil'] },
   { group: 'PILOTAGE', items: ['Étude', 'Équipe', 'Politique QSE', 'Processus', 'Indicateurs', 'Alertes', 'Revue de Direction'] },
-  { group: 'MODULES SMQE', items: ['Documentation', 'Audits & NC', "Plan d'actions QSE", 'Registre Réglementaire', 'Risques Stratégiques', 'Fournisseurs', 'Environnement', 'Formation & RH'] },
+  { group: 'MODULES SMQE', items: ['Documentation', 'Documents de travail','Audits & NC', "Plan d'actions QSE", 'Registre Réglementaire', 'Risques Stratégiques', 'Fournisseurs', 'Environnement', 'Formation & RH'] },
 ];
 
 const subsidiaires = ['Tous les périmètres', 'Groupe QUALIJURIS', 'QJ 58 – Nevers', 'QJ 89 – Auxerre', 'QJ 31 – Toulouse', 'QJ 06 – Aix-en-Provence'];
@@ -436,6 +436,10 @@ if (item === "Revue de Direction") {
 
 if (item === "Documentation") {
   window.location.href = "/documents";
+  return;
+}
+if (item === "Documents de travail") {
+  window.location.href = "/documents-travail";
   return;
 }
 if (item === "Risques Stratégiques") {
