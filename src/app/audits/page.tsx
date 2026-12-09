@@ -10,8 +10,9 @@ type Audit = {
   QJ_Filiale?: string | string[];
   QJ_DateAudit?: string;
   QJ_ResultatAudit?: string;
-  QJ_NbNC?: number | string;
-  QJ_ConstatsPointsSensibles?: string;
+QJ_NbNC?: number | string;
+QJ_AuditeurNom?: string;
+QJ_ConstatsPointsSensibles?: string;
   QJ_PistesProgres?: string;
   QJ_Commentaires?: string;
   QJ_NonConformites?: string;
@@ -487,51 +488,69 @@ const response = await fetch("/api/audits", {
   />
 </label>
     <label style={fieldStyle}>
-  <span>Auditeur</span>
+  <span>Nom de l’auditeur</span>
 
-  <select
-    name="auditeurId"
-    defaultValue={String(
-  normalizeAuditeurs(indicatorToEdit?.QJ_Auditeur)[0]?.LookupId ?? "",
-)}
+  <input
+    name="auditeurNom"
+    defaultValue={
+      indicatorToEdit?.QJ_AuditeurNom ??
+      (typeof indicatorToEdit?.QJ_Auditeur === "string"
+        ? indicatorToEdit.QJ_Auditeur
+        : normalizeAuditeurs(
+            indicatorToEdit?.QJ_Auditeur,
+          )[0]?.LookupValue ?? "")
+    }
     required
+    placeholder="Saisir le nom de l’auditeur"
     style={inputStyle}
-  >
-    <option value="">Sélectionner un auditeur...</option>
-
-    {auditeurs.map((auditeur) => (
-      <option key={auditeur.id} value={auditeur.id}>
-        {auditeur.nom}
-      </option>
-    ))}
-  </select>
+  />
 </label>
 
 
     <div
-      style={{
-        gridColumn: "1 / -1",
-        display: "flex",
-        justifyContent: "flex-end",
-      }}
-    >
-      <button
-        type="submit"
-        style={{
-          padding: "11px 18px",
-          border: "none",
-          borderRadius: "8px",
-          background: "#1d4ed8",
-          color: "#ffffff",
-          cursor: "pointer",
-          fontWeight: 600,
-        }}
-      >
-        {indicatorToEdit
-  ? "Enregistrer les modifications"
-  : "Créer l’audit"}
-      </button>
-    </div>
+  style={{
+    gridColumn: "1 / -1",
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: "10px",
+  }}
+>
+  <button
+    type="button"
+    onClick={() => {
+      setCreateFormOpen(false);
+      setIndicatorToEdit(null);
+    }}
+    style={{
+      padding: "11px 18px",
+      border: "none",
+      borderRadius: "8px",
+      background: "#e8edf5",
+      color: "#172033",
+      cursor: "pointer",
+      fontWeight: 600,
+    }}
+  >
+    Annuler
+  </button>
+
+  <button
+    type="submit"
+    style={{
+      padding: "11px 18px",
+      border: "none",
+      borderRadius: "8px",
+      background: "#1d4ed8",
+      color: "#ffffff",
+      cursor: "pointer",
+      fontWeight: 600,
+    }}
+  >
+    {indicatorToEdit
+      ? "Enregistrer les modifications"
+      : "Créer l’audit"}
+  </button>
+</div>
   </form>
 )}
       {loading && <p>Chargement des audits...</p>}

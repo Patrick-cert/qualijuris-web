@@ -118,7 +118,9 @@ const pistesProgres = String(body.pistesProgres ?? "").trim();
 const nonConformites = String(body.nonConformites ?? "").trim();
 
     const nbNC = Number(body.nbNC);
-    const auditeurId = Number(body.auditeurId);
+    const auditeurNom = String(
+  body.auditeurNom ?? "",
+).trim();
 
     if (
       !title ||
@@ -146,14 +148,14 @@ const nonConformites = String(body.nonConformites ?? "").trim();
       );
     }
 
-    if (!Number.isInteger(auditeurId) || auditeurId <= 0) {
-      return NextResponse.json(
-        {
-          error: "Veuillez sélectionner un auditeur SharePoint",
-        },
-        { status: 400 },
-      );
-    }
+    if (!auditeurNom) {
+  return NextResponse.json(
+    {
+      error: "Le nom de l’auditeur est obligatoire",
+    },
+    { status: 400 },
+  );
+}
 
     const dateISO = new Date(
       `${dateAudit}T00:00:00.000Z`,
@@ -177,8 +179,7 @@ const nonConformites = String(body.nonConformites ?? "").trim();
             QJ_DateAudit: dateISO,
             QJ_ResultatAudit: resultatAudit,
             QJ_NbNC: nbNC,
-            "QJ_AuditeurLookupId@odata.type": "Collection(Edm.Int32)",
-            QJ_AuditeurLookupId: [auditeurId],
+            QJ_AuditeurNom: auditeurNom,
             QJ_Commentaires: commentaires,
             QJ_ConstatsPointsSensibles: constatsPointsSensibles,
             QJ_PistesProgres: pistesProgres,
@@ -239,7 +240,9 @@ const pistesProgres = String(body.pistesProgres ?? "").trim();
 const nonConformites = String(body.nonConformites ?? "").trim();
 
 const nbNC = Number(body.nbNC);
-const auditeurId = Number(body.auditeurId);
+const auditeurNom = String(
+  body.auditeurNom ?? "",
+).trim();
 
 const dateISO = dateAudit
   ? new Date(`${dateAudit}T00:00:00`).toISOString()
@@ -261,19 +264,20 @@ const dateISO = dateAudit
       );
     }
 
-    if (!Number.isFinite(nbNC) || !Number.isFinite(auditeurId)) {
-      return NextResponse.json(
-        {
-          error: "Le nombre de non-conformités et l'identifiant de l'auditeur doivent être numériques",
-        },
-        { status: 400 },
-      );
-    }
-
-    if (!dateAudit || !dateISO) {
+    if (!Number.isFinite(nbNC)) {
   return NextResponse.json(
     {
-      error: "La date de l'audit est obligatoire",
+      error:
+        "Le nombre de non-conformités doit être un nombre positif ou nul",
+    },
+    { status: 400 },
+  );
+}
+
+if (!auditeurNom) {
+  return NextResponse.json(
+    {
+      error: "Le nom de l’auditeur est obligatoire",
     },
     { status: 400 },
   );
@@ -287,8 +291,7 @@ const dateISO = dateAudit
   QJ_DateAudit: dateISO,
   QJ_ResultatAudit: resultatAudit,
   QJ_NbNC: nbNC,
-  "QJ_AuditeurLookupId@odata.type": "Collection(Edm.Int32)",
-  QJ_AuditeurLookupId: [auditeurId],
+  QJ_AuditeurNom: auditeurNom,
   QJ_Commentaires: commentaires,
   QJ_ConstatsPointsSensibles: constatsPointsSensibles,
   QJ_PistesProgres: pistesProgres,
