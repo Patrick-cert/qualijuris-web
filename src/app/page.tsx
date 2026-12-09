@@ -406,7 +406,13 @@ const handleDelete = async (row: Action) => {
       throw new Error(data.error || 'Suppression impossible');
     }
 
-    window.location.reload();
+   setActions((currentActions) =>
+  currentActions.filter(
+    (action) => action.id !== row.id,
+  ),
+);
+
+window.alert("Action supprimée avec succès.");
   } catch (error) {
     window.alert(
       error instanceof Error ? error.message : 'Erreur de suppression',
