@@ -432,6 +432,10 @@ if (item === "Documentation") {
   window.location.href = "/documents";
   return;
 }
+if (item === "Audits & NC") {
+  window.location.href = "/audits";
+  return;
+}
 
 setView(item as View);
 setView(item as View);

@@ -100,6 +100,8 @@ export default function AuditsPage() {
   const [error, setError] = useState("");
   const [indicatorToEdit, setIndicatorToEdit] =
   useState<Audit | null>(null);
+  const [createFormOpen, setCreateFormOpen] =
+  useState(false);
   const [filialeFilter, setFilialeFilter] = useState("");
 const [typeAuditFilter, setTypeAuditFilter] = useState("");
 
@@ -200,6 +202,32 @@ const auditeurs = useMemo(() => {
       <p style={{ marginBottom: "24px", color: "#596579" }}>
         Audits enregistrés dans la liste SharePoint QJ_Audits.
       </p>
+      <div
+  style={{
+    display: "flex",
+    justifyContent: "flex-end",
+    marginBottom: "20px",
+  }}
+>
+  <button
+    type="button"
+    onClick={() => {
+      setIndicatorToEdit(null);
+      setCreateFormOpen(true);
+    }}
+    style={{
+      padding: "11px 18px",
+      border: "none",
+      borderRadius: "8px",
+      background: "#1d4ed8",
+      color: "#ffffff",
+      cursor: "pointer",
+      fontWeight: 600,
+    }}
+  >
+    + Créer un audit
+  </button>
+</div>
 
 {!loading && !error && audits.length > 0 && (
   <div
@@ -272,8 +300,10 @@ const auditeurs = useMemo(() => {
     </button>
   </div>
 )}
-{!loading && !error && (
-  <form
+{!loading &&
+  !error &&
+  (createFormOpen || indicatorToEdit) && (
+    <form
     key={indicatorToEdit?.id ?? "new"}
     onSubmit={async (event) => {
       event.preventDefault();
@@ -628,7 +658,10 @@ const response = await fetch("/api/audits", {
 </button>
   <button
   type="button"
-  onClick={() => setIndicatorToEdit(audit)}
+  onClick={() => {
+  setIndicatorToEdit(audit);
+  setCreateFormOpen(true);
+}}
   style={{
     padding: "8px 12px",
     border: "none",
