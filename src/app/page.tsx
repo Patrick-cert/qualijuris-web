@@ -3020,13 +3020,36 @@ if (title === "Processus") {
   }}
 />
 
-    <button
-      type="button"
-      style={styles.link}
-      onClick={() => setReglementaireFormOpen(false)}
-    >
-      Fermer
-    </button>
+    <div
+  style={{
+    display: "flex",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 20,
+  }}
+>
+  <button
+    type="button"
+    style={styles.primary}
+    onClick={() => void handleCreateReglementaire()}
+  >
+    {reglementaireEditingId
+      ? "Enregistrer les modifications"
+      : "Ajouter l’exigence"}
+  </button>
+
+  <button
+    type="button"
+    style={styles.link}
+    onClick={() => {
+      setReglementaireFormOpen(false);
+      setReglementaireEditingId(null);
+    }}
+  >
+    Fermer
+  </button>
+</div>
   </div>
 ) : null}
 
