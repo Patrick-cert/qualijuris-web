@@ -438,6 +438,10 @@ if (item === "Documentation") {
   window.location.href = "/documents";
   return;
 }
+if (item === "Risques Stratégiques") {
+  window.location.href = "/risques";
+  return;
+}
 if (item === "Audits & NC") {
   window.location.href = "/audits";
   return;

@@ -98,6 +98,8 @@ export default function AuditsPage() {
   const [error, setError] = useState("");
   const [indicatorToEdit, setIndicatorToEdit] =
   useState<Risque | null>(null)
+  const [createFormOpen, setCreateFormOpen] =
+  useState(false);
   const [filialeFilter, setFilialeFilter] = useState("");
 const [typeAuditFilter, setTypeAuditFilter] = useState("");
 
@@ -198,6 +200,32 @@ const auditeurs = useMemo(() => {
       <p style={{ marginBottom: "24px", color: "#596579" }}>
         Risques enregistrés dans la liste SharePoint QJ_Risques.
       </p>
+      <div
+  style={{
+    display: "flex",
+    justifyContent: "flex-end",
+    marginBottom: "20px",
+  }}
+>
+  <button
+    type="button"
+    onClick={() => {
+      setIndicatorToEdit(null);
+      setCreateFormOpen(true);
+    }}
+    style={{
+      padding: "11px 18px",
+      border: "none",
+      borderRadius: "8px",
+      background: "#1d4ed8",
+      color: "#ffffff",
+      cursor: "pointer",
+      fontWeight: 600,
+    }}
+  >
+    + Créer un risque
+  </button>
+</div>
 
 {!loading && !error && risques.length > 0 && (
   <div
@@ -269,7 +297,9 @@ const auditeurs = useMemo(() => {
     </button>
   </div>
 )}
-{!loading && !error && (
+{!loading &&
+  !error &&
+  (createFormOpen || indicatorToEdit) && (
   <form
     key={indicatorToEdit?.id ?? "new"}
     onSubmit={async (event) => {
@@ -517,29 +547,49 @@ const response = await fetch("/api/risques", {
 
 
     <div
-      style={{
-        gridColumn: "1 / -1",
-        display: "flex",
-        justifyContent: "flex-end",
-      }}
-    >
-      <button
-        type="submit"
-        style={{
-          padding: "11px 18px",
-          border: "none",
-          borderRadius: "8px",
-          background: "#1d4ed8",
-          color: "#ffffff",
-          cursor: "pointer",
-          fontWeight: 600,
-        }}
-      >
-        {indicatorToEdit
-  ? "Enregistrer les modifications"
-  : "Créer le risque"}
-      </button>
-    </div>
+  style={{
+    gridColumn: "1 / -1",
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: "10px",
+  }}
+>
+  <button
+    type="button"
+    onClick={() => {
+      setCreateFormOpen(false);
+      setIndicatorToEdit(null);
+    }}
+    style={{
+      padding: "11px 18px",
+      border: "none",
+      borderRadius: "8px",
+      background: "#e8edf5",
+      color: "#172033",
+      cursor: "pointer",
+      fontWeight: 600,
+    }}
+  >
+    Annuler
+  </button>
+
+  <button
+    type="submit"
+    style={{
+      padding: "11px 18px",
+      border: "none",
+      borderRadius: "8px",
+      background: "#1d4ed8",
+      color: "#ffffff",
+      cursor: "pointer",
+      fontWeight: 600,
+    }}
+  >
+    {indicatorToEdit
+      ? "Enregistrer les modifications"
+      : "Créer le risque"}
+  </button>
+</div>
   </form>
 )}
       {loading && <p>Chargement des risques...</p>}
