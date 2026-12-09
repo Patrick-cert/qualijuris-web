@@ -4349,8 +4349,7 @@ color: "#263238",
 
         <tbody>
           {registreReglementaireVisibles.map((item, index) => (
-            <tr
-  key={String(item.Id ?? index)}
+            <tr key={String(item.id ?? index)}
   style={{
     height: 42,
   }}
@@ -4405,8 +4404,10 @@ color: "#263238",
     background: "#b5473c",
   }}
   onClick={() =>
-  handleDeleteFournisseur(String(item.id ?? ""))
-}
+    handleDeleteReglementaire(
+      String(item.id ?? ""),
+    )
+  }
 >
   Supprimer
 </button>
