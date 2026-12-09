@@ -4326,7 +4326,13 @@ color: "#263238",
     </div>
   ) : (
     <div style={{ overflowX: "auto", marginTop: 16 }}>
-      <table style={styles.table}>
+      <table
+  style={{
+    ...styles.table,
+    borderCollapse: "separate",
+    borderSpacing: "0 10px",
+  }}
+>
         <thead>
           <tr>
             <th>Exigence</th>
@@ -4339,7 +4345,12 @@ color: "#263238",
 
         <tbody>
           {registreReglementaireVisibles.map((item, index) => (
-            <tr key={String(item.Id ?? index)}>
+            <tr
+  key={String(item.Id ?? index)}
+  style={{
+    height: 42,
+  }}
+>
               <td>
                 {textValue(item.QJ_ExigenceReglementaire) ||
                   textValue(item.Title) ||
