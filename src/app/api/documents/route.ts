@@ -74,22 +74,31 @@ export async function GET() {
 
     const data = await response.json();
 
-    const documents = (data.value ?? []).map(
-  (item: {
-    id: string;
-    fields?: Record<string, unknown>;
-    driveItem?: {
-  webUrl?: string;
-  lastModifiedDateTime?: string;
-};
-  }) => ({
-    id: item.id,
-    webUrl: item.driveItem?.webUrl ?? "",
-lastModifiedDateTime:
-  item.driveItem?.lastModifiedDateTime ?? "",
-...(item.fields ?? {}),
-  }),
-);
+    const documents = (data.value ?? [])
+  .filter(
+    (item: {
+      driveItem?: {
+        file?: unknown;
+      };
+    }) => Boolean(item.driveItem?.file),
+  )
+  .map(
+    (item: {
+      id: string;
+      fields?: Record<string, unknown>;
+      driveItem?: {
+        file?: unknown;
+        webUrl?: string;
+        lastModifiedDateTime?: string;
+      };
+    }) => ({
+      id: item.id,
+      webUrl: item.driveItem?.webUrl ?? "",
+      lastModifiedDateTime:
+        item.driveItem?.lastModifiedDateTime ?? "",
+      ...(item.fields ?? {}),
+    }),
+  );
 
     return NextResponse.json(documents);
   } catch (error) {
