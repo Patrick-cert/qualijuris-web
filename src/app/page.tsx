@@ -438,6 +438,10 @@ if (item === "Documentation") {
   window.location.href = "/documents";
   return;
 }
+if (item === "Formation & RH") {
+  window.location.href = "/formation-rh";
+  return;
+}
 if (item === "Documents de travail") {
   window.location.href = "/documents-travail";
   return;
@@ -451,7 +455,6 @@ if (item === "Audits & NC") {
   return;
 }
 
-setView(item as View);
 setView(item as View);
 }} style={view === item ? styles.menuActive : styles.menuItem}><span style={styles.menuBullet}>{view === item ? '●' : '○'}</span>{item}</button>)}</div>)}
         <div style={styles.menuGroup}><div style={styles.menuTitle}>FILIALES</div>{subsidiaires.map((item) => <button key={item} onClick={() => setScope(item)} style={styles.menuItem}><span style={styles.pinkBullet}>●</span>{item}</button>)}</div>
@@ -492,6 +495,9 @@ setView(item as View);
   onNavigate={setView}
   risquesStrategiques={risquesStrategiquesFiltres}
   registreReglementaire={registreReglementaire}
+  onRegistreReglementaireChange={(updater) =>
+    setRegistreReglementaire(updater)
+  }
   fournisseurs={fournisseurs}
 environnement={environnement}
 formations={formations}
@@ -959,6 +965,7 @@ function Module({
   onNavigate,
   risquesStrategiques,
   registreReglementaire,
+  onRegistreReglementaireChange,
   fournisseurs,
   environnement,
   onEnvironnementRefresh,
@@ -972,6 +979,11 @@ function Module({
   onNavigate: (view: View) => void;
   risquesStrategiques: Record<string, unknown>[];
   registreReglementaire: Record<string, unknown>[];
+  onRegistreReglementaireChange: (
+  updater: (
+    current: Record<string, unknown>[],
+  ) => Record<string, unknown>[],
+) => void;
   fournisseurs: Record<string, unknown>[];
  environnement: Record<string, unknown>[];
   onEnvironnementRefresh: () => Promise<void>;
@@ -1394,7 +1406,8 @@ const [commentairesFormation, setCommentairesFormation] =
   setReglementaireFormOpen(false);
 setReglementaireEditingId(null);
 window.location.hash = "reglementaire";
-window.location.reload();
+window.location.reload(
+  );
 };
 const handleEditFournisseur = (item: Record<string, unknown>) => {
   setFournisseurEnEdition(item);
@@ -1521,7 +1534,9 @@ const handleCreateEnvironnement = async () => {
   setEnvironnementEnEdition(null);
   window.history.replaceState(null, "", "/#environnement");
 };
-const handleDeleteReglementaire = async (id: string) => {
+const handleDeleteReglementaire = async (
+  id: string,
+) => {
   const confirmed = window.confirm(
     "Voulez-vous vraiment supprimer cette exigence réglementaire ?",
   );
@@ -1538,15 +1553,35 @@ const handleDeleteReglementaire = async (id: string) => {
   );
 
   if (!response.ok) {
-    const error = await response.json().catch(() => null);
+    const error = await response
+      .json()
+      .catch(() => null);
+
     alert(
       error?.error ||
         "Erreur lors de la suppression de l’exigence réglementaire.",
     );
+
     return;
   }
 
-  window.location.reload();
+  onRegistreReglementaireChange(
+  (currentItems: Record<string, unknown>[]) =>
+    currentItems.filter(
+      (item: Record<string, unknown>) =>
+        String(item.id ?? "") !== id,
+    ),
+);
+
+  window.history.replaceState(
+    null,
+    "",
+    "/#reglementaire",
+  );
+
+  window.alert(
+    "Exigence réglementaire supprimée avec succès.",
+  );
 };
 const handleDeleteFournisseur = async (id: string) => {
   const confirmed = window.confirm(
