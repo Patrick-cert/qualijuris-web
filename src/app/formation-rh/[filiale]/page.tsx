@@ -24,11 +24,10 @@ type RhDocument = {
 };
 
 const filiales: Record<string, string> = {
-  "qj-58-nevers": "QJ 58 Nevers",
-  "qj-89-auxerre": "QJ 89 Auxerre",
-  "qj-31-toulouse": "QJ 31 Toulouse",
-  "qj-06-aix-en-provence":
-    "QJ 06 Aix-en-Provence",
+  "qj-58-nevers": "QJ 58 – Nevers",
+  "qj-89-auxerre": "QJ 89 – Auxerre",
+  "qj-31-toulouse": "QJ 31 – Toulouse",
+  "qj-06-aix-en-provence": "QJ 06 – Aix-en-Provence",
 };
 
 function textValue(value: unknown) {
@@ -84,6 +83,8 @@ export default function FormationRhFilialePage() {
     useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [createFormOpen, setCreateFormOpen] = useState(false);
+  const [savingCollaborator, setSavingCollaborator] = useState(false);
 
   const visibleCollaborators = useMemo(
     () =>
@@ -140,6 +141,67 @@ export default function FormationRhFilialePage() {
       setError("Filiale inconnue");
     }
   }, [filiale]);
+
+  async function handleCreateCollaborator(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const payload = Object.fromEntries(formData.entries());
+
+    setSavingCollaborator(true);
+
+    try {
+      const response = await fetch("/api/equipe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: String(payload.title ?? "").trim(),
+          filiale,
+          fonction: String(payload.fonction ?? "").trim(),
+          responsabilites: String(
+            payload.responsabilites ?? "",
+          ).trim(),
+          ordre: Number(payload.ordre ?? 0),
+          actif: true,
+          dateEmbauche: String(
+            payload.dateEmbauche ?? "",
+          ).trim(),
+          niveauHabilitation: String(
+            payload.niveauHabilitation ?? "",
+          ).trim(),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+            "Impossible de créer le collaborateur",
+        );
+      }
+
+      window.alert(
+        "Collaborateur ajouté avec succès.",
+      );
+      form.reset();
+      setCreateFormOpen(false);
+      window.location.reload();
+    } catch (createError) {
+      window.alert(
+        createError instanceof Error
+          ? createError.message
+          : "Erreur de création du collaborateur",
+      );
+    } finally {
+      setSavingCollaborator(false);
+    }
+  }
 
   async function loadDocuments(collaborator: Collaborator) {
     setDocumentsLoading(true);
@@ -271,6 +333,48 @@ export default function FormationRhFilialePage() {
     );
   }
 
+  async function handleDeleteCollaborator() {
+    if (!selected?.id) {
+      return;
+    }
+
+    const name = textValue(selected.Title);
+    const confirmed = window.confirm(
+      `Voulez-vous supprimer le collaborateur "${name}" ?\n\nLes documents déjà enregistrés dans SharePoint ne seront pas supprimés automatiquement.`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/equipe?id=${encodeURIComponent(selected.id)}`,
+        { method: "DELETE" },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+            "Impossible de supprimer le collaborateur",
+        );
+      }
+
+      window.alert(
+        "Collaborateur supprimé avec succès.",
+      );
+      window.location.reload();
+    } catch (deleteError) {
+      window.alert(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Erreur de suppression du collaborateur",
+      );
+    }
+  }
+
   return (
     <main
       style={{
@@ -335,9 +439,162 @@ export default function FormationRhFilialePage() {
             "0 4px 16px rgba(15, 23, 42, 0.08)",
         }}
       >
-        <h2 style={{ marginTop: 0, color: "#123b66" }}>
-          Collaborateurs
-        </h2>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 16,
+            flexWrap: "wrap",
+          }}
+        >
+          <h2 style={{ marginTop: 0, color: "#123b66" }}>
+            Collaborateurs
+          </h2>
+
+          <button
+            type="button"
+            onClick={() => setCreateFormOpen((current) => !current)}
+            style={{
+              padding: "10px 16px",
+              border: "none",
+              borderRadius: 8,
+              background: "#1d4ed8",
+              color: "#ffffff",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            {createFormOpen
+              ? "Fermer le formulaire"
+              : "+ Ajouter un collaborateur"}
+          </button>
+        </div>
+
+        {createFormOpen && (
+          <form
+            onSubmit={handleCreateCollaborator}
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: 14,
+              padding: 16,
+              marginBottom: 18,
+              background: "#f4f8fb",
+              borderRadius: 10,
+            }}
+          >
+            <label style={{ display: "grid", gap: 6 }}>
+              <span>Nom et prénom</span>
+              <input
+                name="title"
+                required
+                placeholder="Nom et prénom"
+                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span>Fonction</span>
+              <input
+                name="fonction"
+                required
+                placeholder="Fonction"
+                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span>Date d’embauche</span>
+              <input
+                type="date"
+                name="dateEmbauche"
+                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span>Niveau d’habilitation</span>
+              <input
+                name="niveauHabilitation"
+                placeholder="Niveau d’habilitation"
+                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span>Ordre d’affichage</span>
+              <input
+                type="number"
+                name="ordre"
+                min="0"
+                defaultValue={visibleCollaborators.length + 1}
+                required
+                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+              />
+            </label>
+
+            <label
+              style={{
+                display: "grid",
+                gap: 6,
+                gridColumn: "1 / -1",
+              }}
+            >
+              <span>Responsabilités</span>
+              <textarea
+                name="responsabilites"
+                rows={3}
+                placeholder="Responsabilités du collaborateur"
+                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb", resize: "vertical" }}
+              />
+            </label>
+
+            <div
+              style={{
+                gridColumn: "1 / -1",
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setCreateFormOpen(false)}
+                style={{
+                  padding: "10px 16px",
+                  border: "none",
+                  borderRadius: 8,
+                  background: "#e8edf5",
+                  color: "#172033",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                Annuler
+              </button>
+
+              <button
+                type="submit"
+                disabled={savingCollaborator}
+                style={{
+                  padding: "10px 16px",
+                  border: "none",
+                  borderRadius: 8,
+                  background: savingCollaborator ? "#94a3b8" : "#1d4ed8",
+                  color: "#ffffff",
+                  cursor: savingCollaborator ? "not-allowed" : "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                {savingCollaborator
+                  ? "Enregistrement..."
+                  : "Créer le collaborateur"}
+              </button>
+            </div>
+          </form>
+        )}
 
         {loading && <p>Chargement...</p>}
         {!loading && error && (
@@ -417,22 +674,48 @@ export default function FormationRhFilialePage() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
+            <div
               style={{
-                height: 38,
-                padding: "0 14px",
-                border: "none",
-                borderRadius: 8,
-                background: "#e8edf5",
-                color: "#172033",
-                cursor: "pointer",
-                fontWeight: 600,
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
               }}
             >
-              Fermer
-            </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteCollaborator()}
+                style={{
+                  height: 38,
+                  padding: "0 14px",
+                  border: "none",
+                  borderRadius: 8,
+                  background: "#b42318",
+                  color: "#ffffff",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                Supprimer le collaborateur
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                style={{
+                  height: 38,
+                  padding: "0 14px",
+                  border: "none",
+                  borderRadius: 8,
+                  background: "#e8edf5",
+                  color: "#172033",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                Fermer
+              </button>
+            </div>
           </div>
 
           <div
