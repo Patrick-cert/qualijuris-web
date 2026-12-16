@@ -209,6 +209,63 @@ export default function DocumentsTravailPage() {
       );
     }
   }
+  async function handleRename(
+  document: WorkDocument,
+) {
+  const newName = window.prompt(
+    "Nouveau nom du fichier :",
+    document.name,
+  )?.trim();
+
+  if (!newName || newName === document.name) {
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      "/api/documents-travail",
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: document.id,
+          name: newName,
+        }),
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || "Renommage impossible",
+      );
+    }
+
+    setDocuments((currentDocuments) =>
+      currentDocuments.map((item) =>
+        item.id === document.id
+          ? {
+              ...item,
+              name: data.name,
+            }
+          : item,
+      ),
+    );
+
+    window.alert(
+      "Document renommé avec succès.",
+    );
+  } catch (renameError) {
+    window.alert(
+      renameError instanceof Error
+        ? renameError.message
+        : "Erreur de renommage",
+    );
+  }
+}
 
   return (
     <main
@@ -517,6 +574,24 @@ export default function DocumentsTravailPage() {
                             Ouvrir
                           </a>
                         )}
+                        <button
+  type="button"
+  onClick={() =>
+    void handleRename(document)
+  }
+  style={{
+    marginRight: 8,
+    padding: "7px 10px",
+    border: "none",
+    borderRadius: 6,
+    background: "#d97706",
+    color: "#ffffff",
+    cursor: "pointer",
+    fontWeight: 600,
+  }}
+>
+  Renommer
+</button>
 
                         <button
                           type="button"

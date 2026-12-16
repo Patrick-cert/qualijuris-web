@@ -10,6 +10,7 @@ import type { CSSProperties } from "react";
 
 type DocumentItem = {
   id: string;
+  driveItemId?: string;
   webUrl?: string;
   lastModifiedDateTime?: string;
   FileLeafRef?: string;
@@ -215,7 +216,73 @@ async function handleDelete(document: DocumentItem) {
   if (!confirmed) {
     return;
   }
+async function handleRename(
+  document: DocumentItem,
+) {
+  const newName = window.prompt(
+    "Nouveau nom du fichier :",
+    document.FileLeafRef || "",
+  )?.trim();
 
+  if (
+    !newName ||
+    newName === document.FileLeafRef
+  ) {
+    return;
+  }
+
+  if (!document.driveItemId) {
+    window.alert(
+      "Identifiant SharePoint du fichier manquant.",
+    );
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      "/api/documents",
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          driveItemId: document.driveItemId,
+          name: newName,
+        }),
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || "Renommage impossible",
+      );
+    }
+
+    setDocuments((currentDocuments) =>
+      currentDocuments.map((item) =>
+        item.id === document.id
+          ? {
+              ...item,
+              FileLeafRef: data.name,
+            }
+          : item,
+      ),
+    );
+
+    window.alert(
+      "Document renommé avec succès.",
+    );
+  } catch (renameError) {
+    window.alert(
+      renameError instanceof Error
+        ? renameError.message
+        : "Erreur de renommage",
+    );
+  }
+}
   const response = await fetch(
     `/api/documents?id=${encodeURIComponent(document.id)}`,
     {
@@ -240,7 +307,74 @@ async function handleDelete(document: DocumentItem) {
   );
 
   window.alert("Document supprimé avec succès.");
-}  
+} 
+async function handleRename(
+  document: DocumentItem,
+) {
+  const newName = window.prompt(
+    "Nouveau nom du fichier :",
+    document.FileLeafRef || "",
+  )?.trim();
+
+  if (
+    !newName ||
+    newName === document.FileLeafRef
+  ) {
+    return;
+  }
+
+  if (!document.driveItemId) {
+    window.alert(
+      "Identifiant SharePoint du fichier manquant.",
+    );
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      "/api/documents",
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          driveItemId: document.driveItemId,
+          name: newName,
+        }),
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || "Renommage impossible",
+      );
+    }
+
+    setDocuments((currentDocuments) =>
+      currentDocuments.map((item) =>
+        item.id === document.id
+          ? {
+              ...item,
+              FileLeafRef: data.name,
+            }
+          : item,
+      ),
+    );
+
+    window.alert(
+      "Document renommé avec succès.",
+    );
+  } catch (renameError) {
+    window.alert(
+      renameError instanceof Error
+        ? renameError.message
+        : "Erreur de renommage",
+    );
+  }
+} 
 
   return (
     <main
@@ -662,6 +796,25 @@ async function handleDelete(document: DocumentItem) {
         Ouvrir / modifier
       </a>
     )}
+
+    <button
+  type="button"
+  onClick={() =>
+    void handleRename(document)
+  }
+  style={{
+    padding: "8px 10px",
+    border: "none",
+    borderRadius: "6px",
+    background: "#d97706",
+    color: "#ffffff",
+    cursor: "pointer",
+    fontWeight: 600,
+    whiteSpace: "nowrap",
+  }}
+>
+  Renommer
+</button>
     
 
     <button

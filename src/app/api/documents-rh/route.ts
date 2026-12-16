@@ -309,6 +309,71 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PATCH(request: Request) {
+  try {
+    const accessToken = await getAccessToken();
+    const driveId = await getDocumentsDriveId(accessToken);
+    const body = await request.json();
+
+    const id = String(body.id ?? "").trim();
+    const name = String(body.name ?? "").trim();
+
+    if (!id) {
+      return NextResponse.json(
+        { error: "Identifiant du document manquant" },
+        { status: 400 },
+      );
+    }
+
+    if (!name) {
+      return NextResponse.json(
+        { error: "Le nouveau nom est obligatoire" },
+        { status: 400 },
+      );
+    }
+
+    const safeName = name.replace(/[\\/:*?"<>|]/g, "-");
+
+    const response = await fetch(
+      `${GRAPH_API}/drives/${driveId}/items/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: safeName }),
+      },
+    );
+
+    if (!response.ok) {
+      return NextResponse.json(
+        {
+          error: "Impossible de renommer le document RH",
+          details: await response.text(),
+        },
+        { status: response.status },
+      );
+    }
+
+    return NextResponse.json({
+      message: "Document RH renommé avec succès",
+      name: safeName,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Erreur de renommage RH",
+      },
+      { status: 500 },
+    );
+  }
+}
+
 export async function DELETE(request: Request) {
   try {
     const accessToken = await getAccessToken();

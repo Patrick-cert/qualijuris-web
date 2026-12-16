@@ -87,12 +87,14 @@ export async function GET() {
       id: string;
       fields?: Record<string, unknown>;
       driveItem?: {
-        file?: unknown;
-        webUrl?: string;
-        lastModifiedDateTime?: string;
-      };
+  id?: string;
+  file?: unknown;
+  webUrl?: string;
+  lastModifiedDateTime?: string;
+};
     }) => ({
       id: item.id,
+      driveItemId: item.driveItem?.id ?? "",
       webUrl: item.driveItem?.webUrl ?? "",
       lastModifiedDateTime:
         item.driveItem?.lastModifiedDateTime ?? "",
@@ -305,7 +307,7 @@ export async function POST(request: Request) {
     );
   }
 }
-export async function PATCH(request: Request) {
+export async function PUT(request: Request) {
   try {
     const accessToken = await getAccessToken();
     const libraryId = await getDocumentsLibraryId(accessToken);
@@ -388,6 +390,89 @@ export async function PATCH(request: Request) {
           error instanceof Error
             ? error.message
             : "Erreur lors de la modification du document",
+      },
+      { status: 500 },
+    );
+  }
+}
+export async function PATCH(request: Request) {
+  try {
+    const accessToken = await getAccessToken();
+    const libraryId =
+      await getDocumentsLibraryId(accessToken);
+
+    const body = await request.json();
+
+    const driveItemId = String(
+      body.driveItemId ?? "",
+    ).trim();
+
+    const name = String(
+      body.name ?? "",
+    ).trim();
+
+    if (!driveItemId) {
+      return NextResponse.json(
+        {
+          error:
+            "Identifiant SharePoint du fichier manquant",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!name) {
+      return NextResponse.json(
+        {
+          error: "Le nouveau nom est obligatoire",
+        },
+        { status: 400 },
+      );
+    }
+
+    const safeName = name.replace(
+      /[\\/:*?"<>|]/g,
+      "-",
+    );
+
+    const response = await fetch(
+      `${GRAPH_API}/sites/root/lists/${libraryId}/drive/items/${encodeURIComponent(
+        driveItemId,
+      )}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: safeName,
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      return NextResponse.json(
+        {
+          error: "Impossible de renommer le document",
+          details: await response.text(),
+        },
+        { status: response.status },
+      );
+    }
+
+    return NextResponse.json({
+      message: "Document renommé avec succès",
+      name: safeName,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Erreur de renommage",
       },
       { status: 500 },
     );

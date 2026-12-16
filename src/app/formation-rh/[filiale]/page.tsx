@@ -13,6 +13,8 @@ type Collaborator = {
   QJ_Responsabilites?: unknown;
   QJ_DateEmbauche?: unknown;
   QJ_NiveauHabilitation?: unknown;
+  QJ_Ordre?: unknown;
+  QJ_Actif?: unknown;
 };
 
 type RhDocument = {
@@ -85,6 +87,8 @@ export default function FormationRhFilialePage() {
   const [error, setError] = useState("");
   const [createFormOpen, setCreateFormOpen] = useState(false);
   const [savingCollaborator, setSavingCollaborator] = useState(false);
+  const [editFormOpen, setEditFormOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const visibleCollaborators = useMemo(
     () =>
@@ -331,6 +335,125 @@ export default function FormationRhFilialePage() {
     setDocuments((current) =>
       current.filter((item) => item.id !== document.id),
     );
+  }
+
+  async function handleRenameDocument(
+    document: RhDocument,
+  ) {
+    const newName = window.prompt(
+      "Nouveau nom du fichier :",
+      document.name,
+    )?.trim();
+
+    if (!newName || newName === document.name) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        "/api/documents-rh",
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: document.id,
+            name: newName,
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || "Renommage impossible",
+        );
+      }
+
+      setDocuments((currentDocuments) =>
+        currentDocuments.map((item) =>
+          item.id === document.id
+            ? { ...item, name: data.name }
+            : item,
+        ),
+      );
+
+      window.alert(
+        "Document renommé avec succès.",
+      );
+    } catch (renameError) {
+      window.alert(
+        renameError instanceof Error
+          ? renameError.message
+          : "Erreur de renommage",
+      );
+    }
+  }
+
+  async function handleEditCollaborator(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    if (!selected?.id) {
+      return;
+    }
+
+    const formData = new FormData(event.currentTarget);
+    const payload = Object.fromEntries(formData.entries());
+
+    setSavingEdit(true);
+
+    try {
+      const response = await fetch("/api/equipe", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: selected.id,
+          title: String(payload.title ?? "").trim(),
+          filiale,
+          fonction: String(payload.fonction ?? "").trim(),
+          responsabilites: String(
+            payload.responsabilites ?? "",
+          ).trim(),
+          ordre: Number(payload.ordre ?? 0),
+          actif: payload.actif === "on",
+          dateEmbauche: String(
+            payload.dateEmbauche ?? "",
+          ).trim(),
+          niveauHabilitation: String(
+            payload.niveauHabilitation ?? "",
+          ).trim(),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+            "Impossible de modifier le collaborateur",
+        );
+      }
+
+      window.alert(
+        "Fiche du collaborateur modifiée avec succès.",
+      );
+      setEditFormOpen(false);
+      window.location.reload();
+    } catch (editError) {
+      window.alert(
+        editError instanceof Error
+          ? editError.message
+          : "Erreur de modification du collaborateur",
+      );
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function handleDeleteCollaborator() {
@@ -684,6 +807,25 @@ export default function FormationRhFilialePage() {
             >
               <button
                 type="button"
+                onClick={() => setEditFormOpen((current) => !current)}
+                style={{
+                  height: 38,
+                  padding: "0 14px",
+                  border: "none",
+                  borderRadius: 8,
+                  background: "#d97706",
+                  color: "#ffffff",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                {editFormOpen
+                  ? "Fermer la modification"
+                  : "Modifier la fiche"}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => void handleDeleteCollaborator()}
                 style={{
                   height: 38,
@@ -748,6 +890,110 @@ export default function FormationRhFilialePage() {
               </p>
             </div>
           </div>
+
+          {editFormOpen && (
+            <form
+              onSubmit={handleEditCollaborator}
+              style={{
+                display: "grid",
+                gridTemplateColumns:
+                  "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: 14,
+                padding: 16,
+                marginBottom: 18,
+                background: "#fff7ed",
+                borderRadius: 10,
+                border: "1px solid #fed7aa",
+              }}
+            >
+              <label style={{ display: "grid", gap: 6 }}>
+                <span>Nom et prénom</span>
+                <input
+                  name="title"
+                  defaultValue={textValue(selected.Title)}
+                  required
+                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6 }}>
+                <span>Fonction</span>
+                <input
+                  name="fonction"
+                  defaultValue={textValue(selected.QJ_Fonction)}
+                  required
+                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6 }}>
+                <span>Date d’embauche</span>
+                <input
+                  type="date"
+                  name="dateEmbauche"
+                  defaultValue={textValue(selected.QJ_DateEmbauche).slice(0, 10)}
+                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6 }}>
+                <span>Niveau d’habilitation</span>
+                <input
+                  name="niveauHabilitation"
+                  defaultValue={textValue(selected.QJ_NiveauHabilitation)}
+                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6 }}>
+                <span>Ordre d’affichage</span>
+                <input
+                  type="number"
+                  name="ordre"
+                  min="0"
+                  defaultValue={textValue(selected.QJ_Ordre) || "0"}
+                  required
+                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                />
+              </label>
+
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 28 }}>
+                <input
+                  type="checkbox"
+                  name="actif"
+                  defaultChecked={textValue(selected.QJ_Actif).toLowerCase() !== "false"}
+                />
+                Collaborateur actif
+              </label>
+
+              <label style={{ display: "grid", gap: 6, gridColumn: "1 / -1" }}>
+                <span>Responsabilités</span>
+                <textarea
+                  name="responsabilites"
+                  rows={3}
+                  defaultValue={textValue(selected.QJ_Responsabilites)}
+                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb", resize: "vertical" }}
+                />
+              </label>
+
+              <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setEditFormOpen(false)}
+                  style={{ padding: "10px 16px", border: "none", borderRadius: 8, background: "#e8edf5", color: "#172033", cursor: "pointer", fontWeight: 600 }}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  style={{ padding: "10px 16px", border: "none", borderRadius: 8, background: savingEdit ? "#94a3b8" : "#d97706", color: "#ffffff", cursor: savingEdit ? "not-allowed" : "pointer", fontWeight: 600 }}
+                >
+                  {savingEdit ? "Enregistrement..." : "Enregistrer les modifications"}
+                </button>
+              </div>
+            </form>
+          )}
 
           <form
             onSubmit={handleUpload}
@@ -846,6 +1092,25 @@ export default function FormationRhFilialePage() {
                             Ouvrir
                           </a>
                         )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleRenameDocument(document)
+                          }
+                          style={{
+                            marginRight: 8,
+                            padding: "7px 10px",
+                            border: "none",
+                            borderRadius: 6,
+                            background: "#d97706",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                          }}
+                        >
+                          Renommer
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => void handleDelete(document)}
