@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { FormEvent } from "react";
 import type { CSSProperties } from "react";
+import MoveDocumentDialog from "@/app/components/MoveDocumentDialog";
 
 type DocumentItem = {
   id: string;
@@ -82,6 +83,8 @@ const [editingDocument, setEditingDocument] =
 
 const [savingDocument, setSavingDocument] =
   useState(false);
+const [movingDocument, setMovingDocument] =
+  useState<DocumentItem | null>(null);
 
 const rubriques = useMemo(
   () =>
@@ -216,73 +219,7 @@ async function handleDelete(document: DocumentItem) {
   if (!confirmed) {
     return;
   }
-async function handleRename(
-  document: DocumentItem,
-) {
-  const newName = window.prompt(
-    "Nouveau nom du fichier :",
-    document.FileLeafRef || "",
-  )?.trim();
 
-  if (
-    !newName ||
-    newName === document.FileLeafRef
-  ) {
-    return;
-  }
-
-  if (!document.driveItemId) {
-    window.alert(
-      "Identifiant SharePoint du fichier manquant.",
-    );
-    return;
-  }
-
-  try {
-    const response = await fetch(
-      "/api/documents",
-      {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          driveItemId: document.driveItemId,
-          name: newName,
-        }),
-      },
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        data.error || "Renommage impossible",
-      );
-    }
-
-    setDocuments((currentDocuments) =>
-      currentDocuments.map((item) =>
-        item.id === document.id
-          ? {
-              ...item,
-              FileLeafRef: data.name,
-            }
-          : item,
-      ),
-    );
-
-    window.alert(
-      "Document renommé avec succès.",
-    );
-  } catch (renameError) {
-    window.alert(
-      renameError instanceof Error
-        ? renameError.message
-        : "Erreur de renommage",
-    );
-  }
-}
   const response = await fetch(
     `/api/documents?id=${encodeURIComponent(document.id)}`,
     {
@@ -307,74 +244,7 @@ async function handleRename(
   );
 
   window.alert("Document supprimé avec succès.");
-} 
-async function handleRename(
-  document: DocumentItem,
-) {
-  const newName = window.prompt(
-    "Nouveau nom du fichier :",
-    document.FileLeafRef || "",
-  )?.trim();
-
-  if (
-    !newName ||
-    newName === document.FileLeafRef
-  ) {
-    return;
-  }
-
-  if (!document.driveItemId) {
-    window.alert(
-      "Identifiant SharePoint du fichier manquant.",
-    );
-    return;
-  }
-
-  try {
-    const response = await fetch(
-      "/api/documents",
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          driveItemId: document.driveItemId,
-          name: newName,
-        }),
-      },
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        data.error || "Renommage impossible",
-      );
-    }
-
-    setDocuments((currentDocuments) =>
-      currentDocuments.map((item) =>
-        item.id === document.id
-          ? {
-              ...item,
-              FileLeafRef: data.name,
-            }
-          : item,
-      ),
-    );
-
-    window.alert(
-      "Document renommé avec succès.",
-    );
-  } catch (renameError) {
-    window.alert(
-      renameError instanceof Error
-        ? renameError.message
-        : "Erreur de renommage",
-    );
-  }
-} 
+}
 
   return (
     <main
@@ -798,23 +668,21 @@ async function handleRename(
     )}
 
     <button
-  type="button"
-  onClick={() =>
-    void handleRename(document)
-  }
-  style={{
-    padding: "8px 10px",
-    border: "none",
-    borderRadius: "6px",
-    background: "#d97706",
-    color: "#ffffff",
-    cursor: "pointer",
-    fontWeight: 600,
-    whiteSpace: "nowrap",
-  }}
->
-  Renommer
-</button>
+      type="button"
+      onClick={() => setMovingDocument(document)}
+      style={{
+        padding: "8px 10px",
+        border: "none",
+        borderRadius: "6px",
+        background: "#7c3aed",
+        color: "#ffffff",
+        cursor: "pointer",
+        fontWeight: 600,
+        whiteSpace: "nowrap",
+      }}
+    >
+      Déplacer
+    </button>
     
 
     <button
@@ -840,6 +708,33 @@ async function handleRename(
             </tbody>
           </table>
         </div>
+      )}
+      {movingDocument && (
+        <MoveDocumentDialog
+          documentName={
+            movingDocument.FileLeafRef || "Document sans nom"
+          }
+          sourceLibrary="QJ_Documents"
+          sourceDriveItemId={
+            movingDocument.driveItemId || movingDocument.id
+          }
+          fields={{
+            QJ_Rubrique: movingDocument.QJ_Rubrique,
+            QJ_Filiale: movingDocument.QJ_Filiale,
+            QJ_TypeDocument: movingDocument.QJ_TypeDocument,
+            QJ_DateDocument: movingDocument.QJ_DateDocument,
+            QJ_Statut: movingDocument.QJ_Statut,
+          }}
+          onClose={() => setMovingDocument(null)}
+          onMoved={() => {
+            setMovingDocument(null);
+            setDocuments((currentDocuments) =>
+              currentDocuments.filter(
+                (item) => item.id !== movingDocument.id,
+              ),
+            );
+          }}
+        />
       )}
     </main>
   );
