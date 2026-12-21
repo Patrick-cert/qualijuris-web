@@ -5,9 +5,11 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
+import MoveDocumentDialog from "@/app/components/MoveDocumentDialog";
+
 type Collaborator = {
   id: string;
-  Title?: string;
+  Title?: unknown;
   QJ_Filiale?: unknown;
   QJ_Fonction?: unknown;
   QJ_Responsabilites?: unknown;
@@ -20,19 +22,21 @@ type Collaborator = {
 type RhDocument = {
   id: string;
   name: string;
-  webUrl: string;
-  lastModifiedDateTime: string;
-  size: number;
+  webUrl?: string;
+  lastModifiedDateTime?: string;
+  size?: number;
 };
 
-const filiales: Record<string, string> = {
+type FormValues = Record<string, FormDataEntryValue>;
+
+const FILIALES: Record<string, string> = {
   "qj-58-nevers": "QJ 58 – Nevers",
   "qj-89-auxerre": "QJ 89 – Auxerre",
   "qj-31-toulouse": "QJ 31 – Toulouse",
   "qj-06-aix-en-provence": "QJ 06 – Aix-en-Provence",
 };
 
-function textValue(value: unknown) {
+function textValue(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number") return String(value);
 
@@ -40,33 +44,48 @@ function textValue(value: unknown) {
     const objectValue = value as Record<string, unknown>;
     return textValue(
       objectValue.title ??
+        objectValue.Title ??
         objectValue.displayName ??
         objectValue.Label ??
-        objectValue.value,
+        objectValue.value ??
+        objectValue.Value ??
+        "",
     );
   }
 
   return "";
 }
 
-function formatDate(value: unknown) {
-  const text = textValue(value);
-  return text
-    ? new Date(text).toLocaleDateString("fr-FR")
-    : "Non renseignée";
+function normalizeText(value: unknown): string {
+  return textValue(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[–—-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 }
 
-function formatDateTime(value: string) {
-  return value
-    ? new Date(value).toLocaleString("fr-FR")
-    : "Non renseignée";
+function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error) return error.message;
+  return fallback;
 }
 
-function formatSize(size: number) {
+function formatDate(value: unknown): string {
+  const valueText = textValue(value);
+  if (!valueText) return "Non renseignée";
+  return new Date(valueText).toLocaleDateString("fr-FR");
+}
+
+function formatDateTime(value?: string): string {
+  if (!value) return "Non renseignée";
+  return new Date(value).toLocaleString("fr-FR");
+}
+
+function formatSize(value?: number): string {
+  const size = Number(value ?? 0);
   if (!size) return "";
-  if (size < 1024 * 1024) {
-    return `${Math.round(size / 1024)} Ko`;
-  }
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} Ko`;
   return `${(size / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
@@ -74,39 +93,30 @@ export default function FormationRhFilialePage() {
   const params = useParams<{ filiale: string }>();
   const rawSlug = params?.filiale;
   const slug = Array.isArray(rawSlug) ? rawSlug[0] : rawSlug;
-  const filiale = filiales[slug ?? ""] ?? "";
+  const filiale = FILIALES[slug ?? ""] ?? "";
 
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
-  const [selected, setSelected] =
-    useState<Collaborator | null>(null);
+  const [selected, setSelected] = useState<Collaborator | null>(null);
   const [documents, setDocuments] = useState<RhDocument[]>([]);
   const [loading, setLoading] = useState(true);
-  const [documentsLoading, setDocumentsLoading] =
-    useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [createFormOpen, setCreateFormOpen] = useState(false);
   const [savingCollaborator, setSavingCollaborator] = useState(false);
   const [editFormOpen, setEditFormOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [movingDocument, setMovingDocument] = useState<RhDocument | null>(null);
 
-  const visibleCollaborators = useMemo(
-    () =>
-      collaborators
-        .filter(
-          (item) =>
-            textValue(item.QJ_Filiale)
-              .trim()
-              .toLowerCase() === filiale.trim().toLowerCase(),
-        )
-        .sort((a, b) =>
-          textValue(a.Title).localeCompare(
-            textValue(b.Title),
-            "fr",
-          ),
-        ),
-    [collaborators, filiale],
-  );
+  const visibleCollaborators = useMemo(() => {
+    const wanted = normalizeText(filiale);
+
+    return collaborators
+      .filter((item) => normalizeText(item.QJ_Filiale) === wanted)
+      .sort((a, b) =>
+        textValue(a.Title).localeCompare(textValue(b.Title), "fr"),
+      );
+  }, [collaborators, filiale]);
 
   useEffect(() => {
     async function loadCollaborators() {
@@ -121,17 +131,14 @@ export default function FormationRhFilialePage() {
 
         if (!response.ok) {
           throw new Error(
-            data.error ||
-              "Impossible de charger les collaborateurs",
+            data?.error || "Impossible de charger les collaborateurs",
           );
         }
 
         setCollaborators(Array.isArray(data) ? data : []);
-      } catch (loadError) {
+      } catch (error) {
         setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Erreur de chargement",
+          errorMessage(error, "Erreur de chargement des collaborateurs"),
         );
       } finally {
         setLoading(false);
@@ -146,67 +153,6 @@ export default function FormationRhFilialePage() {
     }
   }, [filiale]);
 
-  async function handleCreateCollaborator(
-    event: FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
-
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-    const payload = Object.fromEntries(formData.entries());
-
-    setSavingCollaborator(true);
-
-    try {
-      const response = await fetch("/api/equipe", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          title: String(payload.title ?? "").trim(),
-          filiale,
-          fonction: String(payload.fonction ?? "").trim(),
-          responsabilites: String(
-            payload.responsabilites ?? "",
-          ).trim(),
-          ordre: Number(payload.ordre ?? 0),
-          actif: true,
-          dateEmbauche: String(
-            payload.dateEmbauche ?? "",
-          ).trim(),
-          niveauHabilitation: String(
-            payload.niveauHabilitation ?? "",
-          ).trim(),
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error ||
-            "Impossible de créer le collaborateur",
-        );
-      }
-
-      window.alert(
-        "Collaborateur ajouté avec succès.",
-      );
-      form.reset();
-      setCreateFormOpen(false);
-      window.location.reload();
-    } catch (createError) {
-      window.alert(
-        createError instanceof Error
-          ? createError.message
-          : "Erreur de création du collaborateur",
-      );
-    } finally {
-      setSavingCollaborator(false);
-    }
-  }
-
   async function loadDocuments(collaborator: Collaborator) {
     setDocumentsLoading(true);
     setDocuments([]);
@@ -217,68 +163,174 @@ export default function FormationRhFilialePage() {
         collaborateur: textValue(collaborator.Title),
       });
 
-      const response = await fetch(
-        `/api/documents-rh?${query.toString()}`,
-        { cache: "no-store" },
-      );
+      const response = await fetch(`/api/documents-rh?${query.toString()}`, {
+        cache: "no-store",
+      });
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(
-          data.error ||
-            "Impossible de charger les documents RH",
+          data?.error || "Impossible de charger les documents RH",
         );
       }
 
       setDocuments(
         Array.isArray(data.documents)
           ? data.documents
-          : [],
+          : Array.isArray(data)
+            ? data
+            : [],
       );
-    } catch (loadError) {
-      window.alert(
-        loadError instanceof Error
-          ? loadError.message
-          : "Erreur de chargement des documents",
-      );
+    } catch (error) {
+      window.alert(errorMessage(error, "Erreur de chargement des documents"));
     } finally {
       setDocumentsLoading(false);
     }
   }
 
-  async function selectCollaborator(
-    collaborator: Collaborator,
-  ) {
+  async function selectCollaborator(collaborator: Collaborator) {
     setSelected(collaborator);
+    setEditFormOpen(false);
     await loadDocuments(collaborator);
   }
 
-  async function handleUpload(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function handleCreateCollaborator(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(
+      new FormData(form).entries(),
+    ) as FormValues;
 
+    setSavingCollaborator(true);
+
+    try {
+      const response = await fetch("/api/equipe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: String(values.title ?? "").trim(),
+          filiale,
+          fonction: String(values.fonction ?? "").trim(),
+          responsabilites: String(values.responsabilites ?? "").trim(),
+          ordre: Number(values.ordre ?? 0),
+          actif: true,
+          dateEmbauche: String(values.dateEmbauche ?? "").trim(),
+          niveauHabilitation: String(
+            values.niveauHabilitation ?? "",
+          ).trim(),
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.error || "Impossible de créer le collaborateur",
+        );
+      }
+
+      window.alert("Collaborateur ajouté avec succès.");
+      form.reset();
+      setCreateFormOpen(false);
+      window.location.reload();
+    } catch (error) {
+      window.alert(errorMessage(error, "Erreur de création du collaborateur"));
+    } finally {
+      setSavingCollaborator(false);
+    }
+  }
+
+  async function handleEditCollaborator(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected?.id) return;
+
+    const values = Object.fromEntries(
+      new FormData(event.currentTarget).entries(),
+    ) as FormValues;
+
+    setSavingEdit(true);
+
+    try {
+      const response = await fetch("/api/equipe", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: selected.id,
+          title: String(values.title ?? "").trim(),
+          filiale,
+          fonction: String(values.fonction ?? "").trim(),
+          responsabilites: String(values.responsabilites ?? "").trim(),
+          ordre: Number(values.ordre ?? 0),
+          actif: values.actif === "on",
+          dateEmbauche: String(values.dateEmbauche ?? "").trim(),
+          niveauHabilitation: String(
+            values.niveauHabilitation ?? "",
+          ).trim(),
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.error || "Impossible de modifier le collaborateur",
+        );
+      }
+
+      window.alert("Fiche du collaborateur modifiée avec succès.");
+      setEditFormOpen(false);
+      window.location.reload();
+    } catch (error) {
+      window.alert(errorMessage(error, "Erreur de modification"));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteCollaborator() {
+    if (!selected?.id) return;
+
+    const confirmed = window.confirm(
+      `Voulez-vous supprimer le collaborateur "${textValue(selected.Title)}" ?\n\nLes documents existants ne seront pas supprimés automatiquement.`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(
+        `/api/equipe?id=${encodeURIComponent(selected.id)}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.error || "Impossible de supprimer le collaborateur",
+        );
+      }
+
+      window.alert("Collaborateur supprimé avec succès.");
+      window.location.reload();
+    } catch (error) {
+      window.alert(errorMessage(error, "Erreur de suppression"));
+    }
+  }
+
+  async function handleUpload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!selected) return;
 
     const form = event.currentTarget;
-    const input = form.elements.namedItem(
-      "file",
-    ) as HTMLInputElement | null;
-    const files = input?.files;
+    const input = form.elements.namedItem("file") as HTMLInputElement | null;
 
-    if (!files || files.length === 0) {
+    if (!input?.files || input.files.length === 0) {
       window.alert("Sélectionnez au moins un document.");
       return;
     }
 
     const formData = new FormData();
     formData.append("filiale", filiale);
-    formData.append(
-      "collaborateur",
-      textValue(selected.Title),
-    );
+    formData.append("collaborateur", textValue(selected.Title));
 
-    Array.from(files).forEach((file) => {
+    Array.from(input.files).forEach((file) => {
       formData.append("file", file);
     });
 
@@ -293,209 +345,88 @@ export default function FormationRhFilialePage() {
 
       if (!response.ok && response.status !== 207) {
         throw new Error(
-          data.error || "Téléversement impossible",
+          data?.error || "Téléversement impossible",
         );
       }
 
       form.reset();
       await loadDocuments(selected);
       window.alert("Document(s) ajouté(s) avec succès.");
-    } catch (uploadError) {
-      window.alert(
-        uploadError instanceof Error
-          ? uploadError.message
-          : "Erreur de téléversement",
-      );
+    } catch (error) {
+      window.alert(errorMessage(error, "Erreur de téléversement"));
     } finally {
       setUploading(false);
     }
   }
 
-  async function handleDelete(document: RhDocument) {
+  async function handleRenameDocument(document: RhDocument) {
+    const newName = window.prompt(
+      "Nouveau nom du fichier :",
+      document.name,
+    )?.trim();
+
+    if (!newName || newName === document.name) return;
+
+    try {
+      const response = await fetch("/api/documents-rh", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: document.id,
+          name: newName,
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Renommage impossible");
+      }
+
+      setDocuments((current) =>
+        current.map((item) =>
+          item.id === document.id
+            ? { ...item, name: data?.name || newName }
+            : item,
+        ),
+      );
+
+      window.alert("Document renommé avec succès.");
+    } catch (error) {
+      window.alert(errorMessage(error, "Erreur de renommage"));
+    }
+  }
+
+  async function handleDeleteDocument(document: RhDocument) {
     const confirmed = window.confirm(
       `Voulez-vous supprimer "${document.name}" ?`,
     );
 
     if (!confirmed) return;
 
-    const response = await fetch(
-      `/api/documents-rh?id=${encodeURIComponent(document.id)}`,
-      { method: "DELETE" },
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      window.alert(
-        data.error || "Suppression impossible",
-      );
-      return;
-    }
-
-    setDocuments((current) =>
-      current.filter((item) => item.id !== document.id),
-    );
-  }
-
-  async function handleRenameDocument(
-    document: RhDocument,
-  ) {
-    const newName = window.prompt(
-      "Nouveau nom du fichier :",
-      document.name,
-    )?.trim();
-
-    if (!newName || newName === document.name) {
-      return;
-    }
-
     try {
       const response = await fetch(
-        "/api/documents-rh",
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            id: document.id,
-            name: newName,
-          }),
-        },
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || "Renommage impossible",
-        );
-      }
-
-      setDocuments((currentDocuments) =>
-        currentDocuments.map((item) =>
-          item.id === document.id
-            ? { ...item, name: data.name }
-            : item,
-        ),
-      );
-
-      window.alert(
-        "Document renommé avec succès.",
-      );
-    } catch (renameError) {
-      window.alert(
-        renameError instanceof Error
-          ? renameError.message
-          : "Erreur de renommage",
-      );
-    }
-  }
-
-  async function handleEditCollaborator(
-    event: FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
-
-    if (!selected?.id) {
-      return;
-    }
-
-    const formData = new FormData(event.currentTarget);
-    const payload = Object.fromEntries(formData.entries());
-
-    setSavingEdit(true);
-
-    try {
-      const response = await fetch("/api/equipe", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          id: selected.id,
-          title: String(payload.title ?? "").trim(),
-          filiale,
-          fonction: String(payload.fonction ?? "").trim(),
-          responsabilites: String(
-            payload.responsabilites ?? "",
-          ).trim(),
-          ordre: Number(payload.ordre ?? 0),
-          actif: payload.actif === "on",
-          dateEmbauche: String(
-            payload.dateEmbauche ?? "",
-          ).trim(),
-          niveauHabilitation: String(
-            payload.niveauHabilitation ?? "",
-          ).trim(),
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error ||
-            "Impossible de modifier le collaborateur",
-        );
-      }
-
-      window.alert(
-        "Fiche du collaborateur modifiée avec succès.",
-      );
-      setEditFormOpen(false);
-      window.location.reload();
-    } catch (editError) {
-      window.alert(
-        editError instanceof Error
-          ? editError.message
-          : "Erreur de modification du collaborateur",
-      );
-    } finally {
-      setSavingEdit(false);
-    }
-  }
-
-  async function handleDeleteCollaborator() {
-    if (!selected?.id) {
-      return;
-    }
-
-    const name = textValue(selected.Title);
-    const confirmed = window.confirm(
-      `Voulez-vous supprimer le collaborateur "${name}" ?\n\nLes documents déjà enregistrés dans SharePoint ne seront pas supprimés automatiquement.`,
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        `/api/equipe?id=${encodeURIComponent(selected.id)}`,
+        `/api/documents-rh?id=${encodeURIComponent(document.id)}`,
         { method: "DELETE" },
       );
-
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.error ||
-            "Impossible de supprimer le collaborateur",
-        );
+        throw new Error(data?.error || "Suppression impossible");
       }
 
-      window.alert(
-        "Collaborateur supprimé avec succès.",
+      setDocuments((current) =>
+        current.filter((item) => item.id !== document.id),
       );
-      window.location.reload();
-    } catch (deleteError) {
-      window.alert(
-        deleteError instanceof Error
-          ? deleteError.message
-          : "Erreur de suppression du collaborateur",
-      );
+
+      window.alert("Document supprimé avec succès.");
+    } catch (error) {
+      window.alert(errorMessage(error, "Erreur de suppression"));
     }
+  }
+
+  function handleMoved() {
+    setMovingDocument(null);
+    if (selected) void loadDocuments(selected);
   }
 
   return (
@@ -524,7 +455,7 @@ export default function FormationRhFilialePage() {
           <h1 style={{ margin: "6px 0", color: "#123b66" }}>
             {filiale}
           </h1>
-          <p style={{ color: "#596579", margin: 0 }}>
+          <p style={{ margin: 0, color: "#596579" }}>
             Collaborateurs et documents RH de la filiale.
           </p>
         </div>
@@ -555,11 +486,10 @@ export default function FormationRhFilialePage() {
 
       <section
         style={{
+          padding: 20,
           background: "#ffffff",
           borderRadius: 12,
-          padding: 20,
-          boxShadow:
-            "0 4px 16px rgba(15, 23, 42, 0.08)",
+          boxShadow: "0 4px 16px rgba(15, 23, 42, 0.08)",
         }}
       >
         <div
@@ -574,7 +504,6 @@ export default function FormationRhFilialePage() {
           <h2 style={{ marginTop: 0, color: "#123b66" }}>
             Collaborateurs
           </h2>
-
           <button
             type="button"
             onClick={() => setCreateFormOpen((current) => !current)}
@@ -599,8 +528,7 @@ export default function FormationRhFilialePage() {
             onSubmit={handleCreateCollaborator}
             style={{
               display: "grid",
-              gridTemplateColumns:
-                "repeat(auto-fit, minmax(220px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
               gap: 14,
               padding: 16,
               marginBottom: 18,
@@ -610,119 +538,50 @@ export default function FormationRhFilialePage() {
           >
             <label style={{ display: "grid", gap: 6 }}>
               <span>Nom et prénom</span>
-              <input
-                name="title"
-                required
-                placeholder="Nom et prénom"
-                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
-              />
+              <input name="title" required style={inputStyle} />
             </label>
-
             <label style={{ display: "grid", gap: 6 }}>
               <span>Fonction</span>
-              <input
-                name="fonction"
-                required
-                placeholder="Fonction"
-                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
-              />
+              <input name="fonction" required style={inputStyle} />
             </label>
-
             <label style={{ display: "grid", gap: 6 }}>
               <span>Date d’embauche</span>
-              <input
-                type="date"
-                name="dateEmbauche"
-                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
-              />
+              <input type="date" name="dateEmbauche" style={inputStyle} />
             </label>
-
             <label style={{ display: "grid", gap: 6 }}>
               <span>Niveau d’habilitation</span>
-              <input
-                name="niveauHabilitation"
-                placeholder="Niveau d’habilitation"
-                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
-              />
+              <input name="niveauHabilitation" style={inputStyle} />
             </label>
-
             <label style={{ display: "grid", gap: 6 }}>
-              <span>Ordre d’affichage</span>
+              <span>Ordre</span>
               <input
                 type="number"
                 name="ordre"
                 min="0"
                 defaultValue={visibleCollaborators.length + 1}
                 required
-                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                style={inputStyle}
               />
             </label>
-
-            <label
-              style={{
-                display: "grid",
-                gap: 6,
-                gridColumn: "1 / -1",
-              }}
-            >
+            <label style={{ display: "grid", gap: 6, gridColumn: "1 / -1" }}>
               <span>Responsabilités</span>
-              <textarea
-                name="responsabilites"
-                rows={3}
-                placeholder="Responsabilités du collaborateur"
-                style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb", resize: "vertical" }}
-              />
+              <textarea name="responsabilites" rows={3} style={inputStyle} />
             </label>
-
-            <div
-              style={{
-                gridColumn: "1 / -1",
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: 10,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setCreateFormOpen(false)}
-                style={{
-                  padding: "10px 16px",
-                  border: "none",
-                  borderRadius: 8,
-                  background: "#e8edf5",
-                  color: "#172033",
-                  cursor: "pointer",
-                  fontWeight: 600,
-                }}
-              >
-                Annuler
-              </button>
-
+            <div style={{ gridColumn: "1 / -1", textAlign: "right" }}>
               <button
                 type="submit"
                 disabled={savingCollaborator}
-                style={{
-                  padding: "10px 16px",
-                  border: "none",
-                  borderRadius: 8,
-                  background: savingCollaborator ? "#94a3b8" : "#1d4ed8",
-                  color: "#ffffff",
-                  cursor: savingCollaborator ? "not-allowed" : "pointer",
-                  fontWeight: 600,
-                }}
+                style={primaryButtonStyle}
               >
-                {savingCollaborator
-                  ? "Enregistrement..."
-                  : "Créer le collaborateur"}
+                {savingCollaborator ? "Enregistrement..." : "Créer le collaborateur"}
               </button>
             </div>
           </form>
         )}
 
         {loading && <p>Chargement...</p>}
-        {!loading && error && (
-          <p style={{ color: "#b42318" }}>{error}</p>
-        )}
+        {!loading && error && <p style={{ color: "#b42318" }}>{error}</p>}
+
         {!loading && !error && visibleCollaborators.length === 0 && (
           <p style={{ color: "#596579" }}>
             Aucun collaborateur trouvé pour cette filiale.
@@ -733,8 +592,7 @@ export default function FormationRhFilialePage() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns:
-                "repeat(auto-fit, minmax(260px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
               gap: 14,
             }}
           >
@@ -744,23 +602,20 @@ export default function FormationRhFilialePage() {
                 type="button"
                 onClick={() => void selectCollaborator(collaborator)}
                 style={{
-                  textAlign: "left",
                   padding: 16,
+                  textAlign: "left",
                   border: "1px solid #d8e2eb",
                   borderRadius: 10,
                   background:
-                    selected?.id === collaborator.id
-                      ? "#eef4ff"
-                      : "#ffffff",
+                    selected?.id === collaborator.id ? "#eef4ff" : "#ffffff",
                   cursor: "pointer",
                 }}
               >
                 <strong style={{ color: "#123b66" }}>
                   {textValue(collaborator.Title)}
                 </strong>
-                <div style={{ color: "#596579", marginTop: 6 }}>
-                  {textValue(collaborator.QJ_Fonction) ||
-                    "Fonction non renseignée"}
+                <div style={{ marginTop: 6, color: "#596579" }}>
+                  {textValue(collaborator.QJ_Fonction) || "Fonction non renseignée"}
                 </div>
               </button>
             ))}
@@ -772,11 +627,10 @@ export default function FormationRhFilialePage() {
         <section
           style={{
             marginTop: 20,
+            padding: 20,
             background: "#ffffff",
             borderRadius: 12,
-            padding: 20,
-            boxShadow:
-              "0 4px 16px rgba(15, 23, 42, 0.08)",
+            boxShadow: "0 4px 16px rgba(15, 23, 42, 0.08)",
           }}
         >
           <div
@@ -792,102 +646,32 @@ export default function FormationRhFilialePage() {
                 {textValue(selected.Title)}
               </h2>
               <p style={{ color: "#596579" }}>
-                {textValue(selected.QJ_Fonction) ||
-                  "Fonction non renseignée"}
+                {textValue(selected.QJ_Fonction) || "Fonction non renseignée"}
               </p>
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                flexWrap: "wrap",
-              }}
-            >
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button
                 type="button"
                 onClick={() => setEditFormOpen((current) => !current)}
-                style={{
-                  height: 38,
-                  padding: "0 14px",
-                  border: "none",
-                  borderRadius: 8,
-                  background: "#d97706",
-                  color: "#ffffff",
-                  cursor: "pointer",
-                  fontWeight: 600,
-                }}
+                style={warningButtonStyle}
               >
-                {editFormOpen
-                  ? "Fermer la modification"
-                  : "Modifier la fiche"}
+                {editFormOpen ? "Fermer la modification" : "Modifier la fiche"}
               </button>
-
               <button
                 type="button"
                 onClick={() => void handleDeleteCollaborator()}
-                style={{
-                  height: 38,
-                  padding: "0 14px",
-                  border: "none",
-                  borderRadius: 8,
-                  background: "#b42318",
-                  color: "#ffffff",
-                  cursor: "pointer",
-                  fontWeight: 600,
-                }}
+                style={dangerButtonStyle}
               >
-                Supprimer le collaborateur
+                Supprimer
               </button>
-
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                style={{
-                  height: 38,
-                  padding: "0 14px",
-                  border: "none",
-                  borderRadius: 8,
-                  background: "#e8edf5",
-                  color: "#172033",
-                  cursor: "pointer",
-                  fontWeight: 600,
-                }}
+                style={secondaryButtonStyle}
               >
                 Fermer
               </button>
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns:
-                "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: 12,
-              marginBottom: 20,
-            }}
-          >
-            <div>
-              <strong>Fonction</strong>
-              <p style={{ color: "#596579" }}>
-                {textValue(selected.QJ_Fonction) ||
-                  "Non renseignée"}
-              </p>
-            </div>
-            <div>
-              <strong>Habilitation</strong>
-              <p style={{ color: "#596579" }}>
-                {textValue(selected.QJ_NiveauHabilitation) ||
-                  "Non renseignée"}
-              </p>
-            </div>
-            <div>
-              <strong>Date d’embauche</strong>
-              <p style={{ color: "#596579" }}>
-                {formatDate(selected.QJ_DateEmbauche)}
-              </p>
             </div>
           </div>
 
@@ -896,14 +680,12 @@ export default function FormationRhFilialePage() {
               onSubmit={handleEditCollaborator}
               style={{
                 display: "grid",
-                gridTemplateColumns:
-                  "repeat(auto-fit, minmax(220px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
                 gap: 14,
                 padding: 16,
-                marginBottom: 18,
+                marginBottom: 20,
                 background: "#fff7ed",
                 borderRadius: 10,
-                border: "1px solid #fed7aa",
               }}
             >
               <label style={{ display: "grid", gap: 6 }}>
@@ -912,84 +694,72 @@ export default function FormationRhFilialePage() {
                   name="title"
                   defaultValue={textValue(selected.Title)}
                   required
-                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                  style={inputStyle}
                 />
               </label>
-
               <label style={{ display: "grid", gap: 6 }}>
                 <span>Fonction</span>
                 <input
                   name="fonction"
                   defaultValue={textValue(selected.QJ_Fonction)}
                   required
-                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                  style={inputStyle}
                 />
               </label>
-
               <label style={{ display: "grid", gap: 6 }}>
                 <span>Date d’embauche</span>
                 <input
                   type="date"
                   name="dateEmbauche"
                   defaultValue={textValue(selected.QJ_DateEmbauche).slice(0, 10)}
-                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                  style={inputStyle}
                 />
               </label>
-
               <label style={{ display: "grid", gap: 6 }}>
                 <span>Niveau d’habilitation</span>
                 <input
                   name="niveauHabilitation"
                   defaultValue={textValue(selected.QJ_NiveauHabilitation)}
-                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                  style={inputStyle}
                 />
               </label>
-
               <label style={{ display: "grid", gap: 6 }}>
-                <span>Ordre d’affichage</span>
+                <span>Ordre</span>
                 <input
                   type="number"
                   name="ordre"
                   min="0"
                   defaultValue={textValue(selected.QJ_Ordre) || "0"}
                   required
-                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb" }}
+                  style={inputStyle}
                 />
               </label>
-
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 28 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <input
                   type="checkbox"
                   name="actif"
-                  defaultChecked={textValue(selected.QJ_Actif).toLowerCase() !== "false"}
+                  defaultChecked={
+                    textValue(selected.QJ_Actif).toLowerCase() !== "false"
+                  }
                 />
                 Collaborateur actif
               </label>
-
               <label style={{ display: "grid", gap: 6, gridColumn: "1 / -1" }}>
                 <span>Responsabilités</span>
                 <textarea
                   name="responsabilites"
                   rows={3}
                   defaultValue={textValue(selected.QJ_Responsabilites)}
-                  style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d8e2eb", resize: "vertical" }}
+                  style={inputStyle}
                 />
               </label>
-
-              <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 10 }}>
-                <button
-                  type="button"
-                  onClick={() => setEditFormOpen(false)}
-                  style={{ padding: "10px 16px", border: "none", borderRadius: 8, background: "#e8edf5", color: "#172033", cursor: "pointer", fontWeight: 600 }}
-                >
-                  Annuler
-                </button>
+              <div style={{ gridColumn: "1 / -1", textAlign: "right" }}>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  style={{ padding: "10px 16px", border: "none", borderRadius: 8, background: savingEdit ? "#94a3b8" : "#d97706", color: "#ffffff", cursor: savingEdit ? "not-allowed" : "pointer", fontWeight: 600 }}
+                  style={warningButtonStyle}
                 >
-                  {savingEdit ? "Enregistrement..." : "Enregistrer les modifications"}
+                  {savingEdit ? "Enregistrement..." : "Enregistrer"}
                 </button>
               </div>
             </form>
@@ -1003,40 +773,22 @@ export default function FormationRhFilialePage() {
               gap: 10,
               flexWrap: "wrap",
               padding: 14,
+              marginBottom: 20,
               background: "#f4f8fb",
               borderRadius: 8,
-              marginBottom: 18,
             }}
           >
             <input type="file" name="file" multiple required />
-            <button
-              type="submit"
-              disabled={uploading}
-              style={{
-                padding: "10px 16px",
-                border: "none",
-                borderRadius: 8,
-                background: uploading ? "#94a3b8" : "#1d4ed8",
-                color: "#ffffff",
-                cursor: uploading ? "not-allowed" : "pointer",
-                fontWeight: 600,
-              }}
-            >
-              {uploading
-                ? "Téléversement..."
-                : "+ Ajouter un document"}
+            <button type="submit" disabled={uploading} style={primaryButtonStyle}>
+              {uploading ? "Téléversement..." : "+ Ajouter un document"}
             </button>
           </form>
 
-          <h3 style={{ color: "#123b66" }}>
-            Documents du collaborateur
-          </h3>
+          <h3 style={{ color: "#123b66" }}>Documents du collaborateur</h3>
 
           {documentsLoading && <p>Chargement des documents...</p>}
           {!documentsLoading && documents.length === 0 && (
-            <p style={{ color: "#596579" }}>
-              Aucun document enregistré.
-            </p>
+            <p style={{ color: "#596579" }}>Aucun document enregistré.</p>
           )}
 
           {!documentsLoading && documents.length > 0 && (
@@ -1050,41 +802,28 @@ export default function FormationRhFilialePage() {
               >
                 <thead>
                   <tr>
-                    <th style={{ textAlign: "left" }}>Document</th>
-                    <th style={{ textAlign: "left" }}>Taille</th>
-                    <th style={{ textAlign: "left" }}>
-                      Dernière modification
-                    </th>
-                    <th style={{ textAlign: "left" }}>Actions</th>
+                    <th style={tableHeaderStyle}>Document</th>
+                    <th style={tableHeaderStyle}>Taille</th>
+                    <th style={tableHeaderStyle}>Dernière modification</th>
+                    <th style={tableHeaderStyle}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {documents.map((document) => (
                     <tr key={document.id}>
-                      <td style={{ padding: "10px 8px" }}>
-                        {document.name}
+                      <td style={tableCellStyle}>{document.name}</td>
+                      <td style={tableCellStyle}>{formatSize(document.size)}</td>
+                      <td style={tableCellStyle}>
+                        {formatDateTime(document.lastModifiedDateTime)}
                       </td>
-                      <td style={{ padding: "10px 8px" }}>
-                        {formatSize(document.size)}
-                      </td>
-                      <td style={{ padding: "10px 8px" }}>
-                        {formatDateTime(
-                          document.lastModifiedDateTime,
-                        )}
-                      </td>
-                      <td
-                        style={{
-                          padding: "10px 8px",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
+                      <td style={{ ...tableCellStyle, whiteSpace: "nowrap" }}>
                         {document.webUrl && (
                           <a
                             href={document.webUrl}
                             target="_blank"
                             rel="noreferrer"
                             style={{
-                              marginRight: 12,
+                              marginRight: 8,
                               color: "#1d4ed8",
                               fontWeight: 600,
                             }}
@@ -1092,11 +831,27 @@ export default function FormationRhFilialePage() {
                             Ouvrir
                           </a>
                         )}
+
                         <button
                           type="button"
-                          onClick={() =>
-                            void handleRenameDocument(document)
-                          }
+                          onClick={() => setMovingDocument(document)}
+                          style={{
+                            marginRight: 8,
+                            padding: "7px 10px",
+                            border: "none",
+                            borderRadius: 6,
+                            background: "#16a34a",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                          }}
+                        >
+                          Déplacer
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleRenameDocument(document)}
                           style={{
                             marginRight: 8,
                             padding: "7px 10px",
@@ -1113,16 +868,8 @@ export default function FormationRhFilialePage() {
 
                         <button
                           type="button"
-                          onClick={() => void handleDelete(document)}
-                          style={{
-                            padding: "7px 10px",
-                            border: "none",
-                            borderRadius: 6,
-                            background: "#b42318",
-                            color: "#ffffff",
-                            cursor: "pointer",
-                            fontWeight: 600,
-                          }}
+                          onClick={() => void handleDeleteDocument(document)}
+                          style={dangerButtonStyle}
                         >
                           Supprimer
                         </button>
@@ -1135,6 +882,72 @@ export default function FormationRhFilialePage() {
           )}
         </section>
       )}
+
+      {movingDocument && (
+        <MoveDocumentDialog
+          documentName={movingDocument.name}
+          sourceLibrary="QJ_DocumentsRH"
+          sourceDriveItemId={movingDocument.id}
+          fields={{ QJ_Filiale: filiale }}
+          onClose={() => setMovingDocument(null)}
+          onMoved={handleMoved}
+        />
+      )}
     </main>
   );
 }
+
+const inputStyle = {
+  padding: "10px 12px",
+  borderRadius: 8,
+  border: "1px solid #d8e2eb",
+};
+
+const primaryButtonStyle = {
+  padding: "10px 16px",
+  border: "none",
+  borderRadius: 8,
+  background: "#1d4ed8",
+  color: "#ffffff",
+  cursor: "pointer",
+  fontWeight: 600,
+};
+
+const secondaryButtonStyle = {
+  padding: "10px 14px",
+  border: "none",
+  borderRadius: 8,
+  background: "#e8edf5",
+  color: "#172033",
+  cursor: "pointer",
+  fontWeight: 600,
+};
+
+const warningButtonStyle = {
+  padding: "10px 14px",
+  border: "none",
+  borderRadius: 8,
+  background: "#d97706",
+  color: "#ffffff",
+  cursor: "pointer",
+  fontWeight: 600,
+};
+
+const dangerButtonStyle = {
+  padding: "7px 10px",
+  border: "none",
+  borderRadius: 6,
+  background: "#b42318",
+  color: "#ffffff",
+  cursor: "pointer",
+  fontWeight: 600,
+};
+
+const tableHeaderStyle = {
+  padding: 8,
+  textAlign: "left" as const,
+};
+
+const tableCellStyle = {
+  padding: 8,
+};
