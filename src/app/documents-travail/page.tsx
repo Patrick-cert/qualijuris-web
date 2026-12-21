@@ -1,5 +1,6 @@
 "use client";
 
+import MoveDocumentDialog from "@/app/components/MoveDocumentDialog";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -44,6 +45,8 @@ export default function DocumentsTravailPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [movingDocument, setMovingDocument] =
+  useState<WorkDocument | null>(null);
 
   async function loadDocuments(selectedYear = year) {
     setLoading(true);
@@ -577,6 +580,24 @@ export default function DocumentsTravailPage() {
                         <button
   type="button"
   onClick={() =>
+    setMovingDocument(document)
+  }
+  style={{
+    marginRight: 8,
+    padding: "7px 10px",
+    border: "none",
+    borderRadius: 6,
+    background: "#7c3aed",
+    color: "#ffffff",
+    cursor: "pointer",
+    fontWeight: 600,
+  }}
+>
+  Déplacer
+</button>
+                        <button
+  type="button"
+  onClick={() =>
     void handleRename(document)
   }
   style={{
@@ -618,6 +639,20 @@ export default function DocumentsTravailPage() {
             </div>
           )}
       </section>
+      {movingDocument && (
+  <MoveDocumentDialog
+    documentName={movingDocument.name}
+    sourceLibrary="QJ_DocumentsTravail"
+    sourceDriveItemId={movingDocument.id}
+    onClose={() =>
+      setMovingDocument(null)
+    }
+    onMoved={() => {
+      setMovingDocument(null);
+      void loadDocuments(year);
+    }}
+  />
+)}
     </main>
   );
 }

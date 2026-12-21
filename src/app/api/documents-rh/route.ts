@@ -26,7 +26,7 @@ async function getAccessToken() {
 
 async function getDocumentsDriveId(accessToken: string) {
   const listResponse = await fetch(
-    `${GRAPH_API}/sites/root/lists?$filter=displayName eq 'QJ_Documents'&$select=id,displayName`,
+    `${GRAPH_API}/sites/root/lists?$filter=displayName eq 'QJ_DocumentsRH'&$select=id,displayName`,
     {
       headers: {
         Authorization: `Bearer ${accessToken}`,

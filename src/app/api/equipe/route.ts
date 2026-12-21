@@ -58,10 +58,17 @@ function normalizeDate(value: string) {
     : value;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const accessToken = await getAccessToken();
     const listId = await getEquipeListId(accessToken);
+
+    const url = new URL(request.url);
+    const requestedFiliale = String(
+      url.searchParams.get("filiale") ?? "",
+    )
+      .trim()
+      .toLowerCase();
 
     const response = await fetch(
       `${GRAPH_API}/sites/root/lists/${listId}/items?$expand=fields&$top=500`,
@@ -96,7 +103,38 @@ export async function GET() {
       }),
     );
 
-    return NextResponse.json(equipe);
+    const collaborateurs = equipe
+      .filter((item: Record<string, unknown>) => {
+        if (!requestedFiliale) {
+          return true;
+        }
+
+        const itemFiliale = String(
+          item.QJ_Filiale ?? "",
+        )
+          .trim()
+          .toLowerCase();
+
+        return itemFiliale === requestedFiliale;
+      })
+      .sort(
+  (
+    first: Record<string, unknown>,
+    second: Record<string, unknown>,
+  ) => {
+    const firstOrder = Number(
+      first.QJ_Ordre ?? 0,
+    );
+
+    const secondOrder = Number(
+      second.QJ_Ordre ?? 0,
+    );
+
+    return firstOrder - secondOrder;
+  },
+);
+
+    return NextResponse.json(collaborateurs);
   } catch (error) {
     return NextResponse.json(
       {
