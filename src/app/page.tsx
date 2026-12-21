@@ -2,6 +2,7 @@
 import type { CSSProperties, FormEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import MoveDocumentDialog from "@/app/components/MoveDocumentDialog";
 
 type View = 'Accueil' | 'Étude' | 'Équipe' | 'Politique QSE' | 'Processus' | 'Indicateurs' | 'Alertes' | 'Revue de Direction' | 'Documentation' | 'Audits & NC' | "Plan d'actions QSE" | 'Registre Réglementaire' | 'Risques Stratégiques' | 'Fournisseurs' | 'Environnement' | 'Formation & RH' | 'Documents de travail';
 
@@ -15,6 +16,16 @@ type Action = {
   raw?: Record<string, any>;
 };
 
+type FournisseurDocument = {
+  id: string;
+  name: string;
+  webUrl?: string;
+  size?: number;
+  lastModifiedDateTime?: string;
+  QJ_Rubrique?: unknown;
+  QJ_TypeDocument?: unknown;
+};
+
 function textValue(value: unknown): string {
   if (typeof value === 'string') return value;
   if (typeof value === 'number') return String(value);
@@ -23,6 +34,34 @@ function textValue(value: unknown): string {
     return textValue(objectValue.title ?? objectValue.displayName ?? objectValue.Label ?? objectValue.value);
   }
   return '';
+}
+
+function formatDocumentSize(value: unknown): string {
+  const size = Number(value ?? 0);
+
+  if (!Number.isFinite(size) || size <= 0) {
+    return "Taille inconnue";
+  }
+
+  if (size < 1024 * 1024) {
+    return `${Math.max(1, Math.round(size / 1024))} Ko`;
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+function formatDocumentDate(value: unknown): string {
+  const rawValue = textValue(value);
+
+  if (!rawValue) {
+    return "Date inconnue";
+  }
+
+  const date = new Date(rawValue);
+
+  return Number.isNaN(date.getTime())
+    ? rawValue
+    : date.toLocaleString("fr-FR");
 }
 
 function normalizeStatus(value: unknown, progress: number): string {
@@ -85,6 +124,26 @@ export default function Home() {
   useState<Record<string, unknown>[]>([]);
   const [fournisseurs, setFournisseurs] =
   useState<Record<string, unknown>[]>([]);
+
+  const refreshFournisseurs = async () => {
+    try {
+      const response = await fetch("/api/fournisseurs", {
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          "Erreur lors du chargement des fournisseurs",
+        );
+      }
+
+      const data = await response.json();
+      setFournisseurs(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Erreur fournisseurs :", error);
+      setFournisseurs([]);
+    }
+  };
   const [environnement, setEnvironnement] =
   useState<Record<string, unknown>[]>([]);
   const [formations, setFormations] =
@@ -203,25 +262,7 @@ useEffect(() => {
   };
 }, []);
 useEffect(() => {
-  const loadFournisseurs = async () => {
-    try {
-      const response = await fetch("/api/fournisseurs", {
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        throw new Error("Erreur lors du chargement des fournisseurs");
-      }
-
-      const data = await response.json();
-      setFournisseurs(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("Erreur fournisseurs :", error);
-      setFournisseurs([]);
-    }
-  };
-
-  void loadFournisseurs();
+  void refreshFournisseurs();
 }, []);
 useEffect(() => {
   const loadEnvironnement = async () => {
@@ -499,6 +540,7 @@ setView(item as View);
     setRegistreReglementaire(updater)
   }
   fournisseurs={fournisseurs}
+  onFournisseursRefresh={refreshFournisseurs}
 environnement={environnement}
 formations={formations}
 competences={competences}
@@ -967,6 +1009,7 @@ function Module({
   registreReglementaire,
   onRegistreReglementaireChange,
   fournisseurs,
+  onFournisseursRefresh,
   environnement,
   onEnvironnementRefresh,
   onFormationsRefresh,
@@ -985,7 +1028,8 @@ function Module({
   ) => Record<string, unknown>[],
 ) => void;
   fournisseurs: Record<string, unknown>[];
- environnement: Record<string, unknown>[];
+  onFournisseursRefresh: () => Promise<void>;
+  environnement: Record<string, unknown>[];
   onEnvironnementRefresh: () => Promise<void>;
   onFormationsRefresh: () => Promise<void>;
   formations: Record<string, unknown>[];
@@ -1093,6 +1137,217 @@ function Module({
   const [ordreBlocEtude, setOrdreBlocEtude] = useState("1");
   const [titreBlocEtude, setTitreBlocEtude] = useState("");
   const [contenuBlocEtude, setContenuBlocEtude] = useState("");
+
+  const [recapUploading, setRecapUploading] = useState(false);
+  const [fournisseursRecapDocuments, setFournisseursRecapDocuments] =
+    useState<FournisseurDocument[]>([]);
+  const [recapDocumentsLoading, setRecapDocumentsLoading] = useState(false);
+  const [recapDocumentsError, setRecapDocumentsError] = useState("");
+  const [movingFournisseurDocument, setMovingFournisseurDocument] =
+    useState<FournisseurDocument | null>(null);
+
+  async function loadFournisseursRecapDocuments() {
+    setRecapDocumentsLoading(true);
+    setRecapDocumentsError("");
+
+    try {
+      const year = new Date().getFullYear();
+      const response = await fetch(
+        `/api/documents-travail?year=${year}`,
+        { cache: "no-store" },
+      );
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.error ||
+            "Impossible de charger les documents fournisseurs.",
+        );
+      }
+
+      const documents = Array.isArray(data?.documents)
+        ? data.documents
+        : [];
+
+      const supplierDocuments = documents.filter(
+        (document: FournisseurDocument) => {
+          const rubrique = textValue(document.QJ_Rubrique)
+            .trim()
+            .toLowerCase();
+          const typeDocument = textValue(document.QJ_TypeDocument)
+            .trim()
+            .toLowerCase();
+
+          return (
+            rubrique === "fournisseurs" ||
+            typeDocument.includes("récapitulatif fournisseurs") ||
+            typeDocument.includes("recapitulatif fournisseurs")
+          );
+        },
+      );
+
+      setFournisseursRecapDocuments(supplierDocuments);
+    } catch (error) {
+      setFournisseursRecapDocuments([]);
+      setRecapDocumentsError(
+        error instanceof Error
+          ? error.message
+          : "Erreur lors du chargement des documents fournisseurs.",
+      );
+    } finally {
+      setRecapDocumentsLoading(false);
+    }
+  }
+
+  async function handleDeleteFournisseurDocument(
+    document: FournisseurDocument,
+  ) {
+    const confirmed = window.confirm(
+      `Voulez-vous supprimer "${document.name}" ?`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/documents-travail?id=${encodeURIComponent(document.id)}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Suppression impossible");
+      }
+
+      await loadFournisseursRecapDocuments();
+      window.alert("Document supprimé avec succès.");
+    } catch (error) {
+      window.alert(
+        error instanceof Error
+          ? error.message
+          : "Erreur de suppression",
+      );
+    }
+  }
+
+  async function handleRenameFournisseurDocument(
+    document: FournisseurDocument,
+  ) {
+    const newName = window.prompt(
+      "Nouveau nom du fichier :",
+      document.name,
+    )?.trim();
+
+    if (!newName || newName === document.name) {
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/documents-travail", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: document.id,
+          name: newName,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Renommage impossible");
+      }
+
+      await loadFournisseursRecapDocuments();
+      window.alert("Document renommé avec succès.");
+    } catch (error) {
+      window.alert(
+        error instanceof Error
+          ? error.message
+          : "Erreur de renommage",
+      );
+    }
+  }
+
+  useEffect(() => {
+    if (title !== "Fournisseurs") {
+      return;
+    }
+
+    void loadFournisseursRecapDocuments();
+  }, [title]);
+
+  async function handleUploadFournisseursRecap(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const input = form.elements.namedItem(
+      "fournisseursRecapFile",
+    ) as HTMLInputElement | null;
+    const file = input?.files?.[0];
+
+    if (!file) {
+      window.alert(
+        "Sélectionnez un document récapitulatif.",
+      );
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("year", String(new Date().getFullYear()));
+    formData.append("rubrique", "Fournisseurs");
+    formData.append("filiale", "Groupe QUALIJURIS");
+    formData.append(
+      "typeDocument",
+      "Récapitulatif fournisseurs",
+    );
+    formData.append(
+      "dateDocument",
+      new Date().toISOString().slice(0, 10),
+    );
+    formData.append("statut", "Validé");
+
+    setRecapUploading(true);
+
+    try {
+      const response = await fetch(
+        "/api/documents-travail",
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok && response.status !== 207) {
+        throw new Error(
+          data?.error ||
+            "Impossible de téléverser le récapitulatif",
+        );
+      }
+
+      form.reset();
+      await loadFournisseursRecapDocuments();
+      window.alert(
+        "Document récapitulatif ajouté dans Documents de travail.",
+      );
+    } catch (error) {
+      window.alert(
+        error instanceof Error
+          ? error.message
+          : "Erreur lors du téléversement du récapitulatif",
+      );
+    } finally {
+      setRecapUploading(false);
+    }
+  }
 
   useEffect(() => {
     if (title !== "Étude") {
@@ -1592,24 +1847,40 @@ const handleDeleteFournisseur = async (id: string) => {
     return;
   }
 
-  const response = await fetch(
-    `/api/fournisseurs?id=${encodeURIComponent(id)}`,
-    {
-      method: "DELETE",
-    },
-  );
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    alert(
-      error?.details ||
-      error?.error ||
-        "Erreur lors de la suppression du fournisseur.",
+  try {
+    const response = await fetch(
+      `/api/fournisseurs?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" },
     );
-    return;
-  }
 
-  window.location.assign("/#fournisseurs");
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new Error(
+        data?.details ||
+          data?.error ||
+          "Erreur lors de la suppression du fournisseur.",
+      );
+    }
+
+    await onFournisseursRefresh();
+
+    window.history.replaceState(
+      null,
+      "",
+      "/#fournisseurs",
+    );
+
+    window.alert(
+      "Fournisseur supprimé avec succès.",
+    );
+  } catch (error) {
+    window.alert(
+      error instanceof Error
+        ? error.message
+        : "Erreur lors de la suppression du fournisseur.",
+    );
+  }
 };
 const handleCreateFournisseur = async () => {
   if (
@@ -1665,9 +1936,22 @@ const handleCreateFournisseur = async () => {
     return;
   }
 
+  await onFournisseursRefresh();
+
   setFournisseurFormOpen(false);
   setFournisseurEnEdition(null);
-  window.location.assign("/#fournisseurs");
+
+  window.history.replaceState(
+    null,
+    "",
+    "/#fournisseurs",
+  );
+
+  window.alert(
+    isEditing
+      ? "Fournisseur modifié avec succès."
+      : "Fournisseur créé avec succès.",
+  );
 };
   const [statutFiltreReglementaire, setStatutFiltreReglementaire] =
   useState("Tous les statuts");
@@ -4462,6 +4746,242 @@ color: "#263238",
         {fournisseursVisibles.length} fournisseur(s) chargé(s) depuis SharePoint.
       </p>
 
+      <form
+        onSubmit={handleUploadFournisseursRecap}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          flexWrap: "wrap",
+          marginTop: 14,
+          padding: 12,
+          background: "#f4f8fb",
+          borderRadius: 8,
+        }}
+      >
+        <strong style={{ color: "#123b66" }}>
+          Document récapitulatif fournisseurs
+        </strong>
+
+        <input
+          type="file"
+          name="fournisseursRecapFile"
+          required
+          style={{
+            flex: 1,
+            minWidth: 240,
+            padding: 8,
+            border: "1px solid #d8e2eb",
+            borderRadius: 6,
+          }}
+        />
+
+        <button
+          type="submit"
+          disabled={recapUploading}
+          style={{
+            ...styles.primary,
+            opacity: recapUploading ? 0.65 : 1,
+            cursor: recapUploading
+              ? "not-allowed"
+              : "pointer",
+          }}
+        >
+          {recapUploading
+            ? "Téléversement..."
+            : "Ajouter le récapitulatif"}
+        </button>
+      </form>
+
+      <div
+        style={{
+          marginTop: 16,
+          padding: 14,
+          border: "1px solid #d8e2eb",
+          borderRadius: 8,
+          background: "#ffffff",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <strong style={{ color: "#123b66" }}>
+              Documents ajoutés depuis Fournisseurs
+            </strong>
+            <p style={{ ...styles.muted, margin: "4px 0 0" }}>
+              Les documents sont enregistrés dans Documents de travail et
+              restent accessibles ici.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadFournisseursRecapDocuments()}
+            disabled={recapDocumentsLoading}
+            style={{
+              ...styles.primary,
+              background: "#eaf2fb",
+              color: "#123b66",
+              border: "1px solid #b9cbe0",
+              opacity: recapDocumentsLoading ? 0.65 : 1,
+            }}
+          >
+            {recapDocumentsLoading ? "Actualisation..." : "Actualiser"}
+          </button>
+        </div>
+
+        {recapDocumentsLoading && (
+          <p style={{ ...styles.muted, marginTop: 12 }}>
+            Chargement des documents...
+          </p>
+        )}
+
+        {!recapDocumentsLoading && recapDocumentsError && (
+          <p style={{ color: "#b5473c", marginTop: 12 }}>
+            {recapDocumentsError}
+          </p>
+        )}
+
+        {!recapDocumentsLoading &&
+          !recapDocumentsError &&
+          fournisseursRecapDocuments.length === 0 && (
+            <p style={{ ...styles.muted, marginTop: 12 }}>
+              Aucun document fournisseur ajouté pour {new Date().getFullYear()}.
+            </p>
+          )}
+
+        {!recapDocumentsLoading &&
+          !recapDocumentsError &&
+          fournisseursRecapDocuments.length > 0 && (
+            <div style={{ overflowX: "auto", marginTop: 12 }}>
+              <table style={styles.table}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Document</th>
+                    <th style={styles.th}>Taille</th>
+                    <th style={styles.th}>Dernière modification</th>
+                    <th style={styles.th}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fournisseursRecapDocuments.map((document) => (
+                    <tr key={document.id}>
+                      <td style={styles.td}>{document.name}</td>
+                      <td style={styles.td}>
+                        {formatDocumentSize(document.size)}
+                      </td>
+                      <td style={styles.td}>
+                        {formatDocumentDate(document.lastModifiedDateTime)}
+                      </td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                        {document.webUrl ? (
+                          <a
+                            href={document.webUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                              ...styles.primary,
+                              display: "inline-block",
+                              textDecoration: "none",
+                              padding: "6px 10px",
+                              fontSize: 12,
+                            }}
+                          >
+                            Ouvrir
+                          </a>
+                        ) : (
+                          "Lien indisponible"
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMovingFournisseurDocument(document)
+                          }
+                          style={{
+                            marginLeft: 8,
+                            marginRight: 8,
+                            padding: "6px 10px",
+                            border: "none",
+                            borderRadius: 6,
+                            background: "#7c3aed",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                            fontSize: 12,
+                          }}
+                        >
+                          Déplacer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleRenameFournisseurDocument(document)
+                          }
+                          style={{
+                            marginRight: 8,
+                            padding: "6px 10px",
+                            border: "none",
+                            borderRadius: 6,
+                            background: "#d97706",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                            fontSize: 12,
+                          }}
+                        >
+                          Renommer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleDeleteFournisseurDocument(document)
+                          }
+                          style={{
+                            padding: "6px 10px",
+                            border: "none",
+                            borderRadius: 6,
+                            background: "#b42318",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                            fontSize: 12,
+                          }}
+                        >
+                          Supprimer
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </div>
+
+      {movingFournisseurDocument && (
+        <MoveDocumentDialog
+          documentName={movingFournisseurDocument.name}
+          sourceLibrary="QJ_DocumentsTravail"
+          sourceDriveItemId={movingFournisseurDocument.id}
+          fields={{
+            QJ_Rubrique: movingFournisseurDocument.QJ_Rubrique,
+            QJ_TypeDocument: movingFournisseurDocument.QJ_TypeDocument,
+          }}
+          onClose={() => setMovingFournisseurDocument(null)}
+          onMoved={() => {
+            setMovingFournisseurDocument(null);
+            void loadFournisseursRecapDocuments();
+          }}
+        />
+      )}
+
       {fournisseurs.length === 0 ? (
         <div style={styles.empty}>
           Aucun fournisseur trouvé.
@@ -4523,7 +5043,7 @@ color: "#263238",
     background: "#b5473c",
   }}
   onClick={() =>
-    handleDeleteEnvironnement(
+    void handleDeleteFournisseur(
       String(item.id ?? item.Id ?? ""),
     )
   }
@@ -4618,7 +5138,7 @@ color: "#263238",
     background: "#b5473c",
   }}
   onClick={() =>
-    handleDeleteEnvironnement(
+    void handleDeleteEnvironnement(
       String(item.id ?? item.Id ?? ""),
     )
   }
